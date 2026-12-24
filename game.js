@@ -1,0 +1,1472 @@
+// Core game engine for Kaiten Sushi Sort
+(function () {
+  const Art = window.SushiArt;
+  const Audio = window.SushiAudio;
+  const { SUSHI_TYPES, CUSTOMER_STYLES, roundRect, getSushiSprite } = Art;
+
+  // Logical portrait coordinate space (matching modern iPhone aspect ratio in video)
+  const W = 430;
+  const H = 900;
+  const MAX_BELT = 40;
+  const NUM_COLS = 5;
+  const BASE_BELT_SPEED = 0.094; // ~10.6 seconds per clockwise lap (matches video!)
+  const HOLD_INITIAL_DELAY = 0.17;
+  const HOLD_REPEAT_INTERVAL = 0.21;
+
+  // Layout geometry in logical coordinates
+  const LAYOUT = {
+    topPill: { cx: W / 2, cy: 48, w: 144, h: 42 },
+    belt: {
+      x: 56,
+      y: 192,
+      w: W - 112, // 318
+      h: 254,
+      r: 54,
+      trackWidth: 48
+    },
+    kitchen: {
+      x: 108,
+      y: 242,
+      w: W - 216, // 214
+      h: 154
+    },
+    capacityBar: {
+      x: 24,
+      y: 516,
+      w: W - 48,
+      h: 24
+    },
+    tray: {
+      x: 16,
+      y: 552,
+      w: W - 32,
+      h: 334
+    }
+  };
+
+  // 4 Customer seat definitions (matching video positions & speech bubbles!)
+  const SEATS = [
+    {
+      // Top-Left (Girl in orange shirt)
+      x: 124, y: 122, scale: 0.92,
+      bubbleX: 56, bubbleY: 108, tailX: 0.85, tailY: 0.35,
+      grabT: 0.39, grabWindow: 0.055,
+      layer: 'back'
+    },
+    {
+      // Top-Right (Boy in green vest)
+      x: 306, y: 122, scale: 0.92,
+      bubbleX: 374, bubbleY: 108, tailX: -0.85, tailY: 0.35,
+      grabT: 0.61, grabWindow: 0.055,
+      layer: 'back'
+    },
+    {
+      // Bottom-Left (Redhead woman)
+      x: 124, y: 472, scale: 0.92,
+      bubbleX: 56, bubbleY: 426, tailX: 0.65, tailY: 0.72,
+      grabT: 0.11, grabWindow: 0.055,
+      layer: 'front'
+    },
+    {
+      // Bottom-Right (Brunette woman with cyan earrings)
+      x: 306, y: 472, scale: 0.92,
+      bubbleX: 374, bubbleY: 426, tailX: -0.65, tailY: 0.72,
+      grabT: 0.89, grabWindow: 0.055,
+      layer: 'front'
+    }
+  ];
+
+  // Exact clockwise rounded-rectangle belt perimeter helper
+  function buildBeltPath(b) {
+    const cx = b.x + b.w / 2;
+    const straightH = b.w - 2 * b.r;
+    const straightV = b.h - 2 * b.r;
+    const halfH = straightH / 2;
+    const arcLen = (Math.PI / 2) * b.r;
+
+    // Segments clockwise starting from bottom-center (t = 0)
+    const segments = [
+      // 0: bottom-center -> bottom-left start
+      { type: 'line', len: halfH, x0: cx, y0: b.y + b.h, x1: b.x + b.r, y1: b.y + b.h },
+      // 1: bottom-left corner arc (PI/2 -> PI)
+      { type: 'arc', len: arcLen, cx: b.x + b.r, cy: b.y + b.h - b.r, r: b.r, a0: Math.PI / 2, a1: Math.PI },
+      // 2: left edge going UP
+      { type: 'line', len: straightV, x0: b.x, y0: b.y + b.h - b.r, x1: b.x, y1: b.y + b.r },
+      // 3: top-left corner arc (PI -> 1.5*PI)
+      { type: 'arc', len: arcLen, cx: b.x + b.r, cy: b.y + b.r, r: b.r, a0: Math.PI, a1: Math.PI * 1.5 },
+      // 4: top edge going RIGHT
+      { type: 'line', len: straightH, x0: b.x + b.r, y0: b.y, x1: b.x + b.w - b.r, y1: b.y },
+      // 5: top-right corner arc (1.5*PI -> 2*PI)
+      { type: 'arc', len: arcLen, cx: b.x + b.w - b.r, cy: b.y + b.r, r: b.r, a0: Math.PI * 1.5, a1: Math.PI * 2 },
+      // 6: right edge going DOWN
+      { type: 'line', len: straightV, x0: b.x + b.w, y0: b.y + b.r, x1: b.x + b.w, y1: b.y + b.h - b.r },
+      // 7: bottom-right corner arc (0 -> PI/2)
+      { type: 'arc', len: arcLen, cx: b.x + b.w - b.r, cy: b.y + b.h - b.r, r: b.r, a0: 0, a1: Math.PI / 2 },
+      // 8: bottom-right -> bottom-center
+      { type: 'line', len: halfH, x0: b.x + b.w - b.r, y0: b.y + b.h, x1: cx, y1: b.y + b.h }
+    ];
+
+    let totalLen = 0;
+    segments.forEach((s) => {
+      s.start = totalLen;
+      totalLen += s.len;
+      s.end = totalLen;
+    });
+
+    function sample(tRaw) {
+      let t = ((tRaw % 1) + 1) % 1;
+      const d = t * totalLen;
+      for (let i = 0; i < segments.length; i++) {
+        const s = segments[i];
+        if (d <= s.end || i === segments.length - 1) {
+          const u = s.len > 0 ? Math.min(1, Math.max(0, (d - s.start) / s.len)) : 0;
+          if (s.type === 'line') {
+            return {
+              x: s.x0 + (s.x1 - s.x0) * u,
+              y: s.y0 + (s.y1 - s.y0) * u,
+              angle: Math.atan2(s.y1 - s.y0, s.x1 - s.x0)
+            };
+          } else {
+            const a = s.a0 + (s.a1 - s.a0) * u;
+            return {
+              x: s.cx + Math.cos(a) * s.r,
+              y: s.cy + Math.sin(a) * s.r,
+              angle: a + Math.PI / 2
+            };
+          }
+        }
+      }
+      return { x: cx, y: b.y + b.h, angle: Math.PI };
+    }
+
+    return { totalLen, sample };
+  }
+
+  const beltPath = buildBeltPath(LAYOUT.belt);
+
+  // Canvas & DOM references
+  const canvas = document.getElementById('game-canvas');
+  const ctx = canvas.getContext('2d');
+  const btnMode = document.getElementById('btn-mode');
+  const modeLabel = document.getElementById('mode-label');
+  const btnSpeed = document.getElementById('btn-speed');
+  const btnSound = document.getElementById('btn-sound');
+  const btnBoost = document.getElementById('btn-boost');
+  const boostCountEl = document.getElementById('boost-count');
+  const modalOverlay = document.getElementById('modal-overlay');
+  const modalEmoji = document.getElementById('modal-emoji');
+  const modalTitle = document.getElementById('modal-title');
+  const modalDesc = document.getElementById('modal-desc');
+  const modeSelector = document.getElementById('mode-selector');
+  const btnModalPrimary = document.getElementById('btn-modal-primary');
+  const btnModalSecondary = document.getElementById('btn-modal-secondary');
+
+  // High-DPI canvas sizing
+  function resizeCanvas() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    canvas.width = Math.round(W * dpr);
+    canvas.height = Math.round(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  resizeCanvas();
+  window.addEventListener('resize', resizeCanvas);
+
+  // Game State
+  let totalTargetCustomers = 52;
+  let speedMultiplier = 1;
+  let state = null;
+
+  function shuffle(arr) {
+    const a = arr.slice();
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  }
+
+  /**
+   * Generates a 100% solvable level with exact conservation of sushi pieces!
+   * - Opening 4 customers & opening column clusters match the exact video scene.
+   * - Remaining waves distribute each wave's required sushi across the 5 columns
+   *   in appetizing clusters of 2-4 pieces so players enjoy strategic digging
+   *   without ever getting an impossible buried deadlock!
+   */
+  function generateLevel(customerCount) {
+    const ordersQueue = [];
+    // Columns hold items where index 0 is the TOP (next to be dispensed!)
+    const columns = [[], [], [], [], []];
+
+    // Exact Wave 0 (4 iconic customers from the video!)
+    const openingOrders = [
+      { type: 'onigiri', count: 6, style: CUSTOMER_STYLES[0] }, // Girl in orange
+      { type: 'salmon',  count: 8, style: CUSTOMER_STYLES[1] }, // Boy in green vest
+      { type: 'tako',    count: 6, style: CUSTOMER_STYLES[2] }, // Redhead woman
+      { type: 'tamago',  count: 7, style: CUSTOMER_STYLES[3] }  // Brunette woman
+    ];
+
+    // Exact Wave 1 orders (the exact "dig-through" sushi types placed right at the top of the video's columns!)
+    const wave1Pool = [
+      { type: 'ebi',    count: 5 },
+      { type: 'unagi',  count: 5 },
+      { type: 'maguro', count: 4 },
+      { type: 'kappa',  count: 4 },
+      { type: 'ikura',  count: 4 }
+    ];
+
+    // Exact opening clusters mirroring the video's 5 columns!
+    // Counts inside these opening clusters:
+    // onigiri: 3 + 3 = 6 (exact match for Girl!)
+    // salmon:  4 + 4 = 8 (exact match for Boy!)
+    // tako:    3 + 3 = 6 (exact match for Redhead!)
+    // tamago:  4 + 3 = 7 (exact match for Brunette!)
+    // Plus wave 1 dig-through pieces:
+    // ebi: 2 + 3 = 5, unagi: 2 + 3 = 5, maguro: 2 + 2 = 4, kappa: 2 + 2 = 4, ikura: 4
+    const openingCols = [
+      ['ebi', 'ebi', 'onigiri', 'onigiri', 'onigiri', 'maguro', 'maguro', 'tamago', 'tamago', 'tamago'],
+      ['tako', 'tako', 'tako', 'ebi', 'ebi', 'ebi', 'tamago', 'tamago', 'tamago', 'tamago'],
+      ['kappa', 'kappa', 'ikura', 'ikura', 'ikura', 'ikura', 'tako', 'tako', 'tako'],
+      ['maguro', 'maguro', 'unagi', 'unagi', 'salmon', 'salmon', 'salmon', 'salmon', 'kappa', 'kappa'],
+      ['unagi', 'unagi', 'unagi', 'salmon', 'salmon', 'salmon', 'salmon', 'onigiri', 'onigiri', 'onigiri']
+    ];
+    for (let c = 0; c < NUM_COLS; c++) {
+      columns[c].push(...openingCols[c]);
+    }
+
+    // Add Wave 0 customers
+    openingOrders.forEach((o) => ordersQueue.push(o));
+
+    // Add Wave 1 customers (matching the exact dig-through pieces above!)
+    const wave1Count = Math.min(wave1Pool.length, Math.max(0, customerCount - 4));
+    for (let i = 0; i < wave1Count; i++) {
+      const w = wave1Pool[i];
+      ordersQueue.push({
+        type: w.type,
+        count: w.count,
+        style: CUSTOMER_STYLES[(4 + i) % CUSTOMER_STYLES.length]
+      });
+    }
+
+    // If customerCount < 9, trim any extra wave1 pieces not ordered (edge case safety)
+    // With 12, 26, 52, customerCount is always >= 9.
+    const remaining = customerCount - ordersQueue.length;
+    let styleIdx = 4 + wave1Count;
+
+    // Generate remaining customers in waves of 4
+    let lastTypes = new Set(ordersQueue.slice(-4).map((o) => o.type));
+    for (let wStart = 0; wStart < remaining; wStart += 4) {
+      const waveSize = Math.min(4, remaining - wStart);
+      const waveOrders = [];
+      const chosenTypes = new Set();
+
+      // Pick distinct sushi types for this wave of up to 4 customers
+      const candidates = shuffle(SUSHI_TYPES);
+      for (let i = 0; i < waveSize; i++) {
+        // Prefer types not currently active so all 4 seated customers want distinct sushi!
+        let picked = candidates.find((t) => !chosenTypes.has(t) && !lastTypes.has(t));
+        if (!picked) picked = candidates.find((t) => !chosenTypes.has(t));
+        chosenTypes.add(picked);
+
+        const count = 4 + Math.floor(Math.random() * 4); // 4..7 pieces per customer
+        const order = {
+          type: picked,
+          count,
+          style: CUSTOMER_STYLES[styleIdx % CUSTOMER_STYLES.length]
+        };
+        styleIdx++;
+        waveOrders.push(order);
+        ordersQueue.push(order);
+      }
+      lastTypes = chosenTypes;
+
+      // Split each wave's required sushi into clusters of 2-4 and append to the shortest columns
+      const clusters = [];
+      waveOrders.forEach((o) => {
+        let left = o.count;
+        while (left > 0) {
+          let chunk;
+          if (left <= 4) chunk = left;
+          else if (left === 5) chunk = Math.random() < 0.5 ? 2 : 3;
+          else chunk = 2 + Math.floor(Math.random() * 3); // 2..4
+          clusters.push({ type: o.type, size: chunk });
+          left -= chunk;
+        }
+      });
+
+      const shuffledClusters = shuffle(clusters);
+      shuffledClusters.forEach((cl) => {
+        // Choose among the 2 shortest columns to keep all 5 columns balanced!
+        const orderCols = [0, 1, 2, 3, 4].sort((a, b) => columns[a].length - columns[b].length);
+        const pickPool = orderCols.slice(0, 2);
+        // Avoid placing same type directly beneath itself if possible
+        let targetCol = pickPool.find((c) => columns[c][columns[c].length - 1] !== cl.type);
+        if (targetCol === undefined) targetCol = pickPool[Math.floor(Math.random() * pickPool.length)];
+        for (let k = 0; k < cl.size; k++) {
+          columns[targetCol].push(cl.type);
+        }
+      });
+    }
+
+    return { ordersQueue, columns };
+  }
+
+  function createInitialState(customerCount) {
+    const { ordersQueue, columns } = generateLevel(customerCount);
+
+    // Seat the first 4 customers immediately
+    const seated = [];
+    for (let i = 0; i < 4; i++) {
+      const next = ordersQueue.shift();
+      seated.push(makeCustomerObj(next, i));
+    }
+
+    // Column smooth spring offsets (for slick upward slide animation when top item pops)
+    const colSlideOffsets = [0, 0, 0, 0, 0];
+    const colPressFlash = [0, 0, 0, 0, 0];
+
+    return {
+      time: 0,
+      phase: 'playing', // 'playing' | 'paused' | 'won' | 'lost'
+      totalCustomers: customerCount,
+      completedCustomers: 0,
+      ordersQueue,
+      seated,
+      columns,
+      colSlideOffsets,
+      colPressFlash,
+      beltItems: [],        // { id, type, t, wobble }
+      flyingToBelt: [],     // { id, type, fromX, fromY, midX, midY, toX, toY, progress, duration }
+      flyingToCustomer: [], // { type, fromX, fromY, toX, toY, seatIndex, progress, duration }
+      particles: [],        // hearts, sparkles, confetti
+      chef: { busyTimer: 0 },
+      beltOffset: 0,        // animated tread movement
+      beltFullWarnTimer: 0,
+      deadlockTimer: 0,
+      barShakeTimer: 0,
+      pillPop: 1,
+      boostersLeft: 2,
+      hintTimer: 0,
+      hasInteracted: false,
+      nextItemId: 1,
+      // Active pointer/key hold state
+      activeHoldCol: -1,
+      holdElapsed: 0,
+      holdNextFire: 0
+    };
+  }
+
+  function makeCustomerObj(order, seatIndex) {
+    if (!order) return null;
+    return {
+      seatIndex,
+      type: order.type,
+      remaining: order.count,
+      total: order.count,
+      style: order.style,
+      eatTimer: 0,
+      celebrateTimer: 0,
+      enterProgress: 0, // 0..1 smooth slide-in
+      bubblePop: 1.25,
+      leaving: false,
+      leaveProgress: 0
+    };
+  }
+
+  function startNewGame(customerCount = totalTargetCustomers) {
+    totalTargetCustomers = customerCount;
+    state = createInitialState(customerCount);
+    updateBoosterUI();
+    hideModal();
+  }
+
+  function updateBoosterUI() {
+    if (!state) return;
+    boostCountEl.textContent = String(state.boostersLeft);
+    if (state.boostersLeft <= 0) {
+      btnBoost.classList.add('disabled');
+    } else {
+      btnBoost.classList.remove('disabled');
+    }
+  }
+
+  // Column geometry helper
+  function getColRect(colIndex) {
+    const padX = 8;
+    const gap = 6;
+    const innerW = LAYOUT.tray.w - padX * 2 - gap * (NUM_COLS - 1);
+    const colW = innerW / NUM_COLS;
+    const x = LAYOUT.tray.x + padX + colIndex * (colW + gap);
+    const y = LAYOUT.tray.y + 8;
+    const h = LAYOUT.tray.h - 14;
+    return { x, y, w: colW, h, cx: x + colW / 2 };
+  }
+
+  // Dispense top sushi from a column
+  function dispenseFromColumn(colIndex) {
+    if (!state || state.phase !== 'playing') return false;
+    if (colIndex < 0 || colIndex >= NUM_COLS) return false;
+
+    const col = state.columns[colIndex];
+    if (!col || col.length === 0) return false;
+
+    const usedCapacity = state.beltItems.length + state.flyingToBelt.length;
+    if (usedCapacity >= MAX_BELT) {
+      state.barShakeTimer = 0.4;
+      Audio.playBlocked();
+      return false;
+    }
+
+    state.hasInteracted = true;
+    const type = col.shift();
+    state.colSlideOffsets[colIndex] += 46; // smooth slide-up distance
+    state.colPressFlash[colIndex] = 1;
+    state.chef.busyTimer = 0.34;
+    state.deadlockTimer = 0;
+
+    const rect = getColRect(colIndex);
+    const spawnPt = beltPath.sample(0);
+
+    state.flyingToBelt.push({
+      id: state.nextItemId++,
+      type,
+      fromX: rect.cx,
+      fromY: rect.y + 28,
+      midX: LAYOUT.kitchen.x + LAYOUT.kitchen.w / 2,
+      midY: LAYOUT.kitchen.y + LAYOUT.kitchen.h * 0.72,
+      toX: spawnPt.x,
+      toY: spawnPt.y,
+      progress: 0,
+      duration: 0.24
+    });
+
+    Audio.playDispense();
+    return true;
+  }
+
+  // Place a finished sushi cleanly onto the belt at bottom-center without stacking
+  function placeOnBelt(type) {
+    let t = 0;
+    const minGap = 1 / (MAX_BELT * 1.05); // ~0.0238 perimeter gap
+    // Check if anything is right on top of t = 0; shift slightly behind if needed
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const conflict = state.beltItems.some((item) => {
+        let diff = Math.abs(item.t - t);
+        if (diff > 0.5) diff = 1 - diff;
+        return diff < minGap;
+      });
+      if (!conflict) break;
+      t = ((t - minGap * 0.82) % 1 + 1) % 1;
+    }
+
+    state.beltItems.push({
+      id: state.nextItemId++,
+      type,
+      t,
+      scale: 0.45 // pops up to 1.0 smoothly
+    });
+    Audio.playPlace();
+  }
+
+  // Spawn cute floating particles (hearts, sparkles, confetti)
+  function spawnHeart(x, y) {
+    state.particles.push({
+      kind: 'heart',
+      x: x + (Math.random() - 0.5) * 20,
+      y,
+      vx: (Math.random() - 0.5) * 18,
+      vy: -42 - Math.random() * 20,
+      life: 0,
+      maxLife: 0.85,
+      size: 11 + Math.random() * 5
+    });
+  }
+
+  function spawnCelebrationBurst(x, y) {
+    const colors = ['#ff6b8b', '#ffd93b', '#5ce050', '#4dd2ff', '#ff9642'];
+    for (let i = 0; i < 12; i++) {
+      const a = (Math.PI * 2 * i) / 12 + Math.random() * 0.3;
+      const spd = 45 + Math.random() * 65;
+      state.particles.push({
+        kind: i % 3 === 0 ? 'heart' : 'spark',
+        x,
+        y,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd - 35,
+        life: 0,
+        maxLife: 0.75 + Math.random() * 0.35,
+        size: 6 + Math.random() * 6,
+        color: colors[i % colors.length]
+      });
+    }
+  }
+
+  // Booster: Return unmatched sushi on the belt back to the bottom of columns!
+  function triggerReturnBooster() {
+    if (!state || state.phase !== 'playing') return;
+    if (state.boostersLeft <= 0) {
+      Audio.playBlocked();
+      return;
+    }
+    if (state.beltItems.length === 0) {
+      Audio.playBlocked();
+      return;
+    }
+
+    const activeWanted = new Set(
+      state.seated.filter((c) => c && !c.leaving && c.remaining > 0).map((c) => c.type)
+    );
+
+    // Return unmatched pieces first; if all match, return half the belt
+    let toReturn = state.beltItems.filter((item) => !activeWanted.has(item.type));
+    if (toReturn.length === 0) {
+      toReturn = state.beltItems.slice(0, Math.ceil(state.beltItems.length / 2));
+    }
+    const returnIds = new Set(toReturn.map((i) => i.id));
+    state.beltItems = state.beltItems.filter((i) => !returnIds.has(i.id));
+
+    // Put returned sushi neatly at the bottom of the shortest columns (preserving 100% conservation!)
+    toReturn.forEach((item) => {
+      const pt = beltPath.sample(item.t);
+      spawnCelebrationBurst(pt.x, pt.y);
+      let minCol = 0;
+      for (let c = 1; c < NUM_COLS; c++) {
+        if (state.columns[c].length < state.columns[minCol].length) minCol = c;
+      }
+      state.columns[minCol].push(item.type);
+    });
+
+    state.boostersLeft--;
+    state.deadlockTimer = 0;
+    updateBoosterUI();
+    Audio.playBooster();
+  }
+
+  // Check if a belt item at `item.t` is inside a seat's grab zone
+  function isInGrabZone(t, centerT, halfWin) {
+    let diff = Math.abs(t - centerT);
+    if (diff > 0.5) diff = 1 - diff;
+    return diff <= halfWin;
+  }
+
+  // Main update step
+  function update(dt) {
+    if (!state) return;
+    state.time += dt;
+
+    if (state.phase !== 'playing') return;
+
+    const effDt = dt * speedMultiplier;
+    state.beltOffset = (state.beltOffset + BASE_BELT_SPEED * effDt) % 1;
+    if (!state.hasInteracted) state.hintTimer += dt;
+
+    // Continuous hold-to-dispense
+    if (state.activeHoldCol >= 0) {
+      state.holdElapsed += dt;
+      if (state.holdElapsed >= state.holdNextFire) {
+        const ok = dispenseFromColumn(state.activeHoldCol);
+        state.holdNextFire = state.holdElapsed + (HOLD_REPEAT_INTERVAL / (speedMultiplier === 2 ? 1.35 : 1));
+        if (!ok && state.columns[state.activeHoldCol].length === 0) {
+          state.activeHoldCol = -1;
+        }
+      }
+    }
+
+    // Spring-decay column slide offsets & flash
+    for (let c = 0; c < NUM_COLS; c++) {
+      state.colSlideOffsets[c] *= Math.pow(0.0008, dt);
+      if (state.colSlideOffsets[c] < 0.2) state.colSlideOffsets[c] = 0;
+      state.colPressFlash[c] = Math.max(0, state.colPressFlash[c] - dt * 5.5);
+    }
+
+    // Chef & UI animations
+    state.chef.busyTimer = Math.max(0, state.chef.busyTimer - dt);
+    state.barShakeTimer = Math.max(0, state.barShakeTimer - dt);
+    state.pillPop += (1 - state.pillPop) * Math.min(1, dt * 10);
+
+    // Update flying ingredients from column -> chef -> belt
+    for (let i = state.flyingToBelt.length - 1; i >= 0; i--) {
+      const f = state.flyingToBelt[i];
+      f.progress += dt / f.duration;
+      if (f.progress >= 1) {
+        state.flyingToBelt.splice(i, 1);
+        placeOnBelt(f.type);
+      }
+    }
+
+    // Advance belt items clockwise
+    const speed = BASE_BELT_SPEED * effDt;
+    for (let i = 0; i < state.beltItems.length; i++) {
+      const item = state.beltItems[i];
+      item.t = (item.t + speed) % 1;
+      item.scale += (1 - item.scale) * Math.min(1, dt * 14);
+    }
+
+    // Check customer eating!
+    for (let sIdx = 0; sIdx < 4; sIdx++) {
+      const cust = state.seated[sIdx];
+      const seat = SEATS[sIdx];
+      if (!cust) continue;
+
+      if (cust.enterProgress < 1) {
+        cust.enterProgress = Math.min(1, cust.enterProgress + dt * 3.8);
+      }
+      cust.bubblePop += (1 - cust.bubblePop) * Math.min(1, dt * 11);
+      cust.eatTimer = Math.max(0, cust.eatTimer - dt);
+      cust.celebrateTimer = Math.max(0, cust.celebrateTimer - dt);
+
+      if (cust.leaving) {
+        cust.leaveProgress += dt * 2.4;
+        if (cust.leaveProgress >= 1) {
+          // Seat next customer from queue (if any!)
+          const nextOrder = state.ordersQueue.shift();
+          state.seated[sIdx] = makeCustomerObj(nextOrder, sIdx);
+        }
+        continue;
+      }
+
+      if (cust.remaining <= 0) continue;
+
+      // Look for a matching sushi passing this seat's grab zone
+      for (let bi = 0; bi < state.beltItems.length; bi++) {
+        const item = state.beltItems[bi];
+        if (item.type === cust.type && isInGrabZone(item.t, seat.grabT, seat.grabWindow)) {
+          // Grab sushi off belt!
+          state.beltItems.splice(bi, 1);
+          const pos = beltPath.sample(item.t);
+          state.flyingToCustomer.push({
+            type: item.type,
+            fromX: pos.x,
+            fromY: pos.y,
+            toX: seat.x,
+            toY: seat.y + 4,
+            seatIndex: sIdx,
+            progress: 0,
+            duration: 0.2
+          });
+
+          cust.remaining--;
+          cust.eatTimer = 0.65;
+          cust.bubblePop = 1.28;
+          state.deadlockTimer = 0;
+          spawnHeart(seat.x, seat.y - 34);
+          Audio.playEat();
+
+          if (cust.remaining === 0) {
+            cust.celebrateTimer = 0.55;
+            cust.leaving = true;
+            cust.leaveProgress = 0;
+            state.completedCustomers++;
+            state.pillPop = 1.25;
+            spawnCelebrationBurst(seat.x, seat.y - 12);
+            Audio.playOrderComplete();
+
+            if (state.completedCustomers >= state.totalCustomers) {
+              setTimeout(() => {
+                if (state && state.completedCustomers >= state.totalCustomers && state.phase === 'playing') {
+                  state.phase = 'won';
+                  Audio.playWin();
+                  showEndModal(true);
+                }
+              }, 700);
+            }
+          }
+          break; // max 1 grab per seat per frame
+        }
+      }
+    }
+
+    // Update flying sushi from belt -> customer mouth
+    for (let i = state.flyingToCustomer.length - 1; i >= 0; i--) {
+      const f = state.flyingToCustomer[i];
+      f.progress += dt / f.duration;
+      if (f.progress >= 1) {
+        state.flyingToCustomer.splice(i, 1);
+      }
+    }
+
+    // Update particles
+    for (let i = state.particles.length - 1; i >= 0; i--) {
+      const p = state.particles[i];
+      p.life += dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      if (p.kind === 'spark') p.vy += 120 * dt;
+      if (p.life >= p.maxLife) state.particles.splice(i, 1);
+    }
+
+    // Check belt overflow / deadlock condition (40/40 and no active customer wants anything on the belt)
+    const totalOnBelt = state.beltItems.length + state.flyingToBelt.length;
+    if (totalOnBelt >= MAX_BELT && state.flyingToBelt.length === 0) {
+      const wantedTypes = new Set(
+        state.seated.filter((c) => c && !c.leaving && c.remaining > 0).map((c) => c.type)
+      );
+      const hasAnyMatch = state.beltItems.some((item) => wantedTypes.has(item.type));
+      if (!hasAnyMatch) {
+        state.deadlockTimer += dt;
+        if (state.deadlockTimer >= 2.2) {
+          state.phase = 'lost';
+          Audio.playLose();
+          showEndModal(false);
+        }
+      } else {
+        state.deadlockTimer = 0;
+      }
+    } else {
+      state.deadlockTimer = 0;
+    }
+  }
+
+  // ==================== RENDERING ====================
+  function render() {
+    if (!state) return;
+    ctx.clearRect(0, 0, W, H);
+
+    drawRestaurantBackdrop();
+    drawTopProgressPill();
+
+    // Back customers (Top-Left & Top-Right seated behind the conveyor belt)
+    drawCustomersByLayer('back');
+
+    // Sakura bonsai plants flanking left & right edges
+    Art.drawSakuraPlant(ctx, 22, 232, 0.92, state.time, 1);
+    Art.drawSakuraPlant(ctx, W - 22, 242, 0.92, state.time, -1);
+
+    // Conveyor belt + wooden counter skirt + central kitchen & chef
+    drawConveyorBeltAndKitchen();
+
+    // Sushi pieces riding the belt
+    drawBeltSushi();
+
+    // Front customers (Bottom-Left & Bottom-Right seated in front of the belt)
+    drawCustomersByLayer('front');
+
+    // Customer speech bubbles (drawn above belt & avatars so always crystal-clear!)
+    drawAllOrderBubbles();
+
+    // Belt capacity progress bar (X / 40)
+    drawCapacityBar();
+
+    // Bottom 5 wooden ingredient columns
+    drawIngredientTray();
+
+    // Flying sushi animations (column -> chef -> belt, and belt -> customer)
+    drawFlyingItems();
+
+    // Hearts, sparkles & particles
+    drawParticles();
+
+    // Subtle first-move tap hint if player hasn't tapped yet
+    if (!state.hasInteracted && state.hintTimer > 1.0 && state.phase === 'playing') {
+      drawFirstMoveHint();
+    }
+
+    // Belt deadlock warning banner if 40/40 stuck
+    if (state.deadlockTimer > 0.15 && state.phase === 'playing') {
+      drawDeadlockWarning();
+    }
+  }
+
+  function drawRestaurantBackdrop() {
+    // Upper cream wall
+    const wallGrad = ctx.createLinearGradient(0, 0, 0, 170);
+    wallGrad.addColorStop(0, '#fff7e8');
+    wallGrad.addColorStop(1, '#f3e1c6');
+    ctx.fillStyle = wallGrad;
+    ctx.fillRect(0, 0, W, 175);
+
+    // Subtle top-left Japanese wooden menu plaques (matching video, cleanly placed!)
+    ctx.save();
+    ctx.fillStyle = '#cf9155';
+    ctx.strokeStyle = '#8a5223';
+    ctx.lineWidth = 2;
+    roundRect(ctx, 64, -4, 72, 38, 6);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#f5d4a6';
+    for (let i = 0; i < 3; i++) {
+      roundRect(ctx, 71 + i * 21, 2, 16, 26, 3);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#6e3d17';
+    ctx.font = 'bold 11px sans-serif';
+    ctx.textAlign = 'center';
+    ['ま', 'ぐ', 'ろ'].forEach((ch, i) => ctx.fillText(ch, 79 + i * 21, 19));
+    ctx.restore();
+
+    // Warm wooden dining table behind the belt
+    const woodGrad = ctx.createLinearGradient(0, 148, 0, 520);
+    woodGrad.addColorStop(0, '#c2834b');
+    woodGrad.addColorStop(0.18, '#dca269');
+    woodGrad.addColorStop(0.8, '#e8ba82');
+    woodGrad.addColorStop(1, '#f2d3a7');
+    ctx.fillStyle = woodGrad;
+    ctx.fillRect(0, 148, W, 390);
+
+    // Subtle horizontal wood plank lines
+    ctx.strokeStyle = 'rgba(128, 72, 26, 0.14)';
+    ctx.lineWidth = 1.5;
+    for (let y = 164; y < 520; y += 26) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(W, y);
+      ctx.stroke();
+    }
+
+    // Lower warm cream/wood floor beneath capacity bar
+    const trayBg = ctx.createLinearGradient(0, 505, 0, H);
+    trayBg.addColorStop(0, '#f3d9b1');
+    trayBg.addColorStop(1, '#d9ab73');
+    ctx.fillStyle = trayBg;
+    ctx.fillRect(0, 505, W, H - 505);
+  }
+
+  function drawTopProgressPill() {
+    const { cx, cy, w, h } = LAYOUT.topPill;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(state.pillPop, state.pillPop);
+
+    // Shadow
+    ctx.fillStyle = 'rgba(72, 42, 16, 0.18)';
+    roundRect(ctx, -w / 2, -h / 2 + 4, w, h, 21);
+    ctx.fill();
+
+    // Pill body (warm white/cream with tan border matching video)
+    const pg = ctx.createLinearGradient(0, -h / 2, 0, h / 2);
+    pg.addColorStop(0, '#ffffff');
+    pg.addColorStop(1, '#e8dccb');
+    ctx.fillStyle = pg;
+    ctx.strokeStyle = '#c4ae93';
+    ctx.lineWidth = 2.6;
+    roundRect(ctx, -w / 2, -h / 2, w, h, 21);
+    ctx.fill();
+    ctx.stroke();
+
+    // Glossy green checkmark square badge on left
+    const bx = -w / 2 + 5;
+    const by = -h / 2 + 4;
+    const bs = h - 8;
+    const cg = ctx.createLinearGradient(bx, by, bx, by + bs);
+    cg.addColorStop(0, '#6ce655');
+    cg.addColorStop(1, '#2db32d');
+    ctx.fillStyle = cg;
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2.5;
+    roundRect(ctx, bx, by, bs, bs, 10);
+    ctx.fill();
+    ctx.stroke();
+
+    // Checkmark stroke
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 4;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(bx + 8, by + bs * 0.54);
+    ctx.lineTo(bx + bs * 0.43, by + bs * 0.76);
+    ctx.lineTo(bx + bs - 7, by + bs * 0.28);
+    ctx.stroke();
+
+    // Bold outlined counter text "0 / 52"
+    const text = `${state.completedCustomers} / ${state.totalCustomers}`;
+    ctx.font = '900 20px "Fredoka", "Nunito", "Segoe UI", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineWidth = 4.2;
+    ctx.strokeStyle = '#5c3c24';
+    ctx.lineJoin = 'round';
+    ctx.strokeText(text, 16, 1);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(text, 16, 1);
+
+    ctx.restore();
+  }
+
+  function drawConveyorBeltAndKitchen() {
+    const b = LAYOUT.belt;
+    const tw = b.trackWidth;
+    const outerX = b.x - tw / 2;
+    const outerY = b.y - tw / 2;
+    const outerW = b.w + tw;
+    const outerH = b.h + tw;
+    const outerR = b.r + tw / 2;
+
+    // Warm wooden counter skirt underneath the conveyor belt (vertical wood slats matching video!)
+    ctx.save();
+    ctx.fillStyle = 'rgba(42, 20, 6, 0.25)';
+    roundRect(ctx, outerX - 4, outerY + 34, outerW + 8, outerH + 26, outerR + 4);
+    ctx.fill();
+
+    const skirtGrad = ctx.createLinearGradient(0, outerY + outerH - 30, 0, outerY + outerH + 54);
+    skirtGrad.addColorStop(0, '#c2793c');
+    skirtGrad.addColorStop(0.5, '#a85f28');
+    skirtGrad.addColorStop(1, '#7d4016');
+    ctx.fillStyle = skirtGrad;
+    ctx.strokeStyle = '#633110';
+    ctx.lineWidth = 2.6;
+    roundRect(ctx, outerX + 4, outerY + 26, outerW - 8, outerH + 24, outerR);
+    ctx.fill();
+    ctx.stroke();
+
+    // Vertical wood slats on front skirt
+    ctx.save();
+    roundRect(ctx, outerX + 4, outerY + 26, outerW - 8, outerH + 24, outerR);
+    ctx.clip();
+    ctx.strokeStyle = 'rgba(66, 30, 8, 0.28)';
+    ctx.lineWidth = 2;
+    for (let sx = outerX + 18; sx < outerX + outerW; sx += 18) {
+      ctx.beginPath();
+      ctx.moveTo(sx, outerY + outerH - 35);
+      ctx.lineTo(sx, outerY + outerH + 54);
+      ctx.stroke();
+    }
+    ctx.restore();
+    ctx.restore();
+
+    // Outer metallic belt lip / casing
+    ctx.save();
+    const rimGrad = ctx.createLinearGradient(0, outerY, 0, outerY + outerH);
+    rimGrad.addColorStop(0, '#d8e2ee');
+    rimGrad.addColorStop(0.5, '#b6c5d6');
+    rimGrad.addColorStop(1, '#8fa2b8');
+    ctx.fillStyle = rimGrad;
+    ctx.strokeStyle = '#5e7187';
+    ctx.lineWidth = 3;
+    roundRect(ctx, outerX - 5, outerY - 5, outerW + 10, outerH + 10, outerR + 5);
+    ctx.fill();
+    ctx.stroke();
+
+    // Main slate-blue conveyor track surface
+    ctx.fillStyle = '#97abbf';
+    ctx.strokeStyle = '#6c8094';
+    ctx.lineWidth = 2;
+    roundRect(ctx, outerX + 1, outerY + 1, outerW - 2, outerH - 2, outerR);
+    ctx.fill();
+    ctx.stroke();
+
+    // Animated conveyor belt slats moving clockwise!
+    const numSlats = 36;
+    ctx.strokeStyle = 'rgba(220, 234, 248, 0.42)';
+    ctx.lineWidth = 2.5;
+    for (let i = 0; i < numSlats; i++) {
+      const t = (i / numSlats + state.beltOffset) % 1;
+      const pt = beltPath.sample(t);
+      const nx = -Math.sin(pt.angle);
+      const ny = Math.cos(pt.angle);
+      ctx.beginPath();
+      ctx.moveTo(pt.x - nx * (tw * 0.36), pt.y - ny * (tw * 0.36));
+      ctx.lineTo(pt.x + nx * (tw * 0.36), pt.y + ny * (tw * 0.36));
+      ctx.stroke();
+    }
+
+    // Center recessed track groove
+    ctx.strokeStyle = 'rgba(65, 82, 102, 0.24)';
+    ctx.lineWidth = 5;
+    roundRect(ctx, b.x, b.y, b.w, b.h, b.r);
+    ctx.stroke();
+
+    // Inner metallic rim surrounding the central kitchen
+    const innerX = b.x + tw / 2;
+    const innerY = b.y + tw / 2;
+    const innerW = b.w - tw;
+    const innerH = b.h - tw;
+    const innerR = Math.max(12, b.r - tw / 2);
+
+    ctx.fillStyle = '#c9d6e3';
+    ctx.strokeStyle = '#62768c';
+    ctx.lineWidth = 3;
+    roundRect(ctx, innerX - 4, innerY - 4, innerW + 8, innerH + 8, innerR + 4);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+
+    // Central kitchen island & animated chef
+    Art.drawKitchenAndChef(ctx, LAYOUT.kitchen, state.time, state.chef);
+  }
+
+  function drawBeltSushi() {
+    // Draw from top-most y to bottom-most y for crisp depth overlap
+    const sorted = state.beltItems
+      .map((item) => ({ item, pos: beltPath.sample(item.t) }))
+      .sort((a, b) => a.pos.y - b.pos.y);
+
+    sorted.forEach(({ item, pos }) => {
+      const sp = getSushiSprite(item.type, 'finished', 96);
+      const size = 44 * item.scale;
+      ctx.save();
+      ctx.translate(pos.x, pos.y);
+      ctx.drawImage(sp, -size / 2, -size / 2 - 2, size, size);
+      ctx.restore();
+    });
+  }
+
+  function drawCustomersByLayer(layer) {
+    for (let i = 0; i < 4; i++) {
+      const seat = SEATS[i];
+      if (seat.layer !== layer) continue;
+      const cust = state.seated[i];
+      if (!cust) continue;
+
+      ctx.save();
+      let offsetY = 0;
+      let alpha = 1;
+      if (cust.enterProgress < 1) {
+        const ease = 1 - Math.pow(1 - cust.enterProgress, 3);
+        offsetY = (layer === 'back' ? -24 : 28) * (1 - ease);
+        alpha = ease;
+      }
+      if (cust.leaving) {
+        const ease = cust.leaveProgress * cust.leaveProgress;
+        offsetY = (layer === 'back' ? -26 : 30) * ease;
+        alpha = Math.max(0, 1 - cust.leaveProgress);
+      }
+      ctx.globalAlpha = alpha;
+      Art.drawCustomer(ctx, cust, seat.x, seat.y + offsetY, seat.scale, state.time);
+      ctx.restore();
+    }
+  }
+
+  function drawAllOrderBubbles() {
+    for (let i = 0; i < 4; i++) {
+      const cust = state.seated[i];
+      if (!cust || cust.leaving || cust.remaining <= 0) continue;
+      const seat = SEATS[i];
+      ctx.save();
+      ctx.globalAlpha = cust.enterProgress;
+      Art.drawOrderBubble(
+        ctx,
+        seat.bubbleX,
+        seat.bubbleY,
+        cust.type,
+        cust.remaining,
+        seat.tailX,
+        seat.tailY,
+        cust.bubblePop * (0.7 + 0.3 * cust.enterProgress)
+      );
+      ctx.restore();
+    }
+  }
+
+  function drawCapacityBar() {
+    const bar = LAYOUT.capacityBar;
+    const count = state.beltItems.length + state.flyingToBelt.length;
+    const ratio = Math.min(1, count / MAX_BELT);
+
+    ctx.save();
+    if (state.barShakeTimer > 0) {
+      ctx.translate(Math.sin(state.time * 55) * 5 * (state.barShakeTimer / 0.4), 0);
+    }
+
+    // Outer light wooden bevel frame
+    ctx.fillStyle = '#fff5e4';
+    ctx.strokeStyle = '#c49b6c';
+    ctx.lineWidth = 2.4;
+    roundRect(ctx, bar.x - 4, bar.y - 4, bar.w + 8, bar.h + 8, 15);
+    ctx.fill();
+    ctx.stroke();
+
+    // Recessed brown trough
+    const bgGrad = ctx.createLinearGradient(0, bar.y, 0, bar.y + bar.h);
+    bgGrad.addColorStop(0, '#9e7c58');
+    bgGrad.addColorStop(1, '#ba976e');
+    ctx.fillStyle = bgGrad;
+    roundRect(ctx, bar.x, bar.y, bar.w, bar.h, 11);
+    ctx.fill();
+
+    // Glossy progress fill (emerald green -> amber -> crimson pulse when near 40!)
+    if (ratio > 0) {
+      const fillW = Math.max(bar.h * 0.9, bar.w * ratio);
+      const fg = ctx.createLinearGradient(0, bar.y, 0, bar.y + bar.h);
+      if (ratio >= 0.85) {
+        fg.addColorStop(0, '#ff6b57');
+        fg.addColorStop(1, '#d62418');
+      } else if (ratio >= 0.65) {
+        fg.addColorStop(0, '#ffd447');
+        fg.addColorStop(1, '#e88b12');
+      } else {
+        fg.addColorStop(0, '#6bf04d');
+        fg.addColorStop(1, '#26b026');
+      }
+      ctx.save();
+      roundRect(ctx, bar.x, bar.y, bar.w, bar.h, 11);
+      ctx.clip();
+      ctx.fillStyle = fg;
+      roundRect(ctx, bar.x, bar.y, fillW, bar.h, 11);
+      ctx.fill();
+      // Top glossy highlight stripe
+      ctx.fillStyle = 'rgba(255,255,255,0.34)';
+      roundRect(ctx, bar.x + 4, bar.y + 3, Math.max(0, fillW - 8), bar.h * 0.36, 5);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Bold outlined "X / 40" text
+    ctx.font = '900 16px "Fredoka", "Nunito", "Segoe UI", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const label = `${count} / ${MAX_BELT}`;
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = '#4f2f16';
+    ctx.lineJoin = 'round';
+    ctx.strokeText(label, bar.x + bar.w / 2, bar.y + bar.h / 2 + 1);
+    ctx.fillStyle = ratio >= 0.9 ? '#ffebeb' : '#ffffff';
+    ctx.fillText(label, bar.x + bar.w / 2, bar.y + bar.h / 2 + 1);
+
+    ctx.restore();
+  }
+
+  function drawIngredientTray() {
+    const tr = LAYOUT.tray;
+    ctx.save();
+
+    // Outer wooden tray box
+    const tg = ctx.createLinearGradient(0, tr.y, 0, tr.y + tr.h);
+    tg.addColorStop(0, '#e3b882');
+    tg.addColorStop(1, '#c79358');
+    ctx.fillStyle = tg;
+    ctx.strokeStyle = '#996432';
+    ctx.lineWidth = 3;
+    roundRect(ctx, tr.x, tr.y, tr.w, tr.h, 16);
+    ctx.fill();
+    ctx.stroke();
+
+    // Draw the 5 vertical wooden lanes
+    const itemPitch = 44;
+    const maxVisible = 8;
+
+    for (let c = 0; c < NUM_COLS; c++) {
+      const rect = getColRect(c);
+      const col = state.columns[c];
+      const isHeld = state.activeHoldCol === c;
+
+      // Lane channel recess
+      ctx.save();
+      roundRect(ctx, rect.x, rect.y, rect.w, rect.h, 10);
+      const laneGrad = ctx.createLinearGradient(rect.x, 0, rect.x + rect.w, 0);
+      laneGrad.addColorStop(0, isHeld ? '#f7d8a3' : '#e0b072');
+      laneGrad.addColorStop(0.5, isHeld ? '#ffebc4' : '#f2ca91');
+      laneGrad.addColorStop(1, isHeld ? '#f7d8a3' : '#e0b072');
+      ctx.fillStyle = laneGrad;
+      ctx.fill();
+
+      // Active press highlight
+      if (state.colPressFlash[c] > 0 || isHeld) {
+        ctx.fillStyle = `rgba(255, 255, 230, ${Math.max(isHeld ? 0.25 : 0, state.colPressFlash[c] * 0.35)})`;
+        ctx.fill();
+      }
+
+      // Inner subtle lane border
+      ctx.strokeStyle = 'rgba(135, 80, 32, 0.35)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // Clip items inside lane
+      ctx.clip();
+
+      // Subtle Japanese seigaiha wave pattern near bottom of lane (matching video!)
+      ctx.strokeStyle = 'rgba(166, 106, 48, 0.14)';
+      ctx.lineWidth = 1.5;
+      for (let wy = rect.y + rect.h - 46; wy <= rect.y + rect.h + 12; wy += 16) {
+        for (let wx = rect.x; wx <= rect.x + rect.w + 18; wx += 22) {
+          ctx.beginPath();
+          ctx.arc(wx, wy, 11, Math.PI, 0);
+          ctx.stroke();
+        }
+      }
+
+      // Render queued raw ingredients from top down
+      const slideOff = state.colSlideOffsets[c];
+      const visibleCount = Math.min(col.length, maxVisible);
+      for (let idx = visibleCount - 1; idx >= 0; idx--) {
+        const type = col[idx];
+        const sp = getSushiSprite(type, 'raw', 96);
+        const iy = rect.y + 30 + idx * itemPitch + slideOff;
+        const isTop = idx === 0;
+        const size = isTop ? 52 : 48;
+
+        // Subtle glow under top ready-to-dispense piece
+        if (isTop) {
+          ctx.fillStyle = 'rgba(255, 250, 220, 0.45)';
+          ctx.beginPath();
+          ctx.ellipse(rect.cx, iy + 2, 26, 18, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        ctx.drawImage(sp, rect.cx - size / 2, iy - size / 2, size, size);
+      }
+
+      // Tiny remaining count badge at bottom if column has more hidden below
+      if (col.length > 7) {
+        const badgeCx = c === NUM_COLS - 1 ? rect.x + 20 : rect.cx;
+        ctx.fillStyle = 'rgba(92, 50, 18, 0.58)';
+        roundRect(ctx, badgeCx - 16, rect.y + rect.h - 22, 32, 17, 8);
+        ctx.fill();
+        ctx.fillStyle = '#fff8eb';
+        ctx.font = '800 10px "Nunito", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(`+${col.length - 7}`, badgeCx, rect.y + rect.h - 13);
+      } else if (col.length === 0) {
+        ctx.fillStyle = 'rgba(130, 82, 36, 0.35)';
+        ctx.font = '800 13px "Nunito", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('✓', rect.cx, rect.y + rect.h / 2);
+      }
+
+      ctx.restore();
+    }
+
+    ctx.restore();
+  }
+
+  function drawFlyingItems() {
+    // 1) Column -> Chef -> Belt (smooth quadratic bezier; transforms from raw -> finished halfway!)
+    state.flyingToBelt.forEach((f) => {
+      const t = Math.min(1, f.progress);
+      const inv = 1 - t;
+      const x = inv * inv * f.fromX + 2 * inv * t * f.midX + t * t * f.toX;
+      const y = inv * inv * f.fromY + 2 * inv * t * f.midY + t * t * f.toY;
+      const mode = t < 0.55 ? 'raw' : 'finished';
+      const sp = getSushiSprite(f.type, mode, 96);
+      const size = 46 * (1 + Math.sin(t * Math.PI) * 0.25);
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.drawImage(sp, -size / 2, -size / 2, size, size);
+      ctx.restore();
+    });
+
+    // 2) Belt -> Customer mouth arc
+    state.flyingToCustomer.forEach((f) => {
+      const t = Math.min(1, f.progress);
+      const x = f.fromX + (f.toX - f.fromX) * t;
+      const y = f.fromY + (f.toY - f.fromY) * t - Math.sin(t * Math.PI) * 32;
+      const sp = getSushiSprite(f.type, 'finished', 96);
+      const size = 44 * (1 - t * 0.45);
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.drawImage(sp, -size / 2, -size / 2, size, size);
+      ctx.restore();
+    });
+  }
+
+  function drawParticles() {
+    state.particles.forEach((p) => {
+      const alpha = Math.max(0, 1 - p.life / p.maxLife);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(p.x, p.y);
+      if (p.kind === 'heart') {
+        const s = p.size * (0.7 + 0.4 * Math.sin((p.life / p.maxLife) * Math.PI));
+        ctx.fillStyle = '#ff5e8e';
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(0, s * 0.35);
+        ctx.bezierCurveTo(-s * 0.7, -s * 0.2, -s * 0.65, -s * 0.85, 0, -s * 0.3);
+        ctx.bezierCurveTo(s * 0.65, -s * 0.85, s * 0.7, -s * 0.2, 0, s * 0.35);
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(0, 0, p.size * 0.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    });
+  }
+
+  function drawFirstMoveHint() {
+    // Point to Column 1 (pink octopus - matches bottom-left redhead immediately!)
+    const rect = getColRect(1);
+    const pulse = 1 + Math.sin(state.time * 6) * 0.12;
+    ctx.save();
+    ctx.translate(rect.cx, rect.y + 34);
+    ctx.scale(pulse, pulse);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.arc(0, 0, 28, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.font = 'bold 28px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('👆', 12, 34);
+    ctx.restore();
+  }
+
+  function drawDeadlockWarning() {
+    ctx.save();
+    const alpha = Math.min(1, state.deadlockTimer * 2);
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = 'rgba(205, 34, 24, 0.92)';
+    roundRect(ctx, W / 2 - 140, 474, 280, 34, 17);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '800 13px "Nunito", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const msg = state.boostersLeft > 0
+      ? 'Bandet är fullt! Använd gröna knappen ↻'
+      : 'Bandet är fullt!';
+    ctx.fillText(msg, W / 2, 491);
+    ctx.restore();
+  }
+
+  // ==================== INPUT HANDLING ====================
+  function canvasCoordsFromEvent(e) {
+    const r = canvas.getBoundingClientRect();
+    const x = ((e.clientX - r.left) / r.width) * W;
+    const y = ((e.clientY - r.top) / r.height) * H;
+    return { x, y };
+  }
+
+  function hitTestColumn(x, y) {
+    if (y < LAYOUT.tray.y - 10 || y > LAYOUT.tray.y + LAYOUT.tray.h + 10) return -1;
+    for (let c = 0; c < NUM_COLS; c++) {
+      const rect = getColRect(c);
+      if (x >= rect.x - 4 && x <= rect.x + rect.w + 4) return c;
+    }
+    return -1;
+  }
+
+  canvas.addEventListener('pointerdown', (e) => {
+    if (!state || state.phase !== 'playing') return;
+    e.preventDefault();
+    canvas.setPointerCapture(e.pointerId);
+    const { x, y } = canvasCoordsFromEvent(e);
+    const col = hitTestColumn(x, y);
+    if (col >= 0) {
+      dispenseFromColumn(col);
+      state.activeHoldCol = col;
+      state.holdElapsed = 0;
+      state.holdNextFire = HOLD_INITIAL_DELAY;
+    }
+  });
+
+  canvas.addEventListener('pointermove', (e) => {
+    if (!state || state.activeHoldCol < 0) return;
+    const { x, y } = canvasCoordsFromEvent(e);
+    const col = hitTestColumn(x, y);
+    if (col >= 0 && col !== state.activeHoldCol) {
+      state.activeHoldCol = col;
+      dispenseFromColumn(col);
+      state.holdElapsed = 0;
+      state.holdNextFire = HOLD_INITIAL_DELAY;
+    } else if (col < 0) {
+      state.activeHoldCol = -1;
+    }
+  });
+
+  function endPointerHold() {
+    if (state) state.activeHoldCol = -1;
+  }
+  canvas.addEventListener('pointerup', endPointerHold);
+  canvas.addEventListener('pointercancel', endPointerHold);
+  canvas.addEventListener('lostpointercapture', endPointerHold);
+
+  // Keyboard shortcuts (1-5 to dispense columns, Space for speed toggle, R for booster)
+  const heldKeys = new Set();
+  window.addEventListener('keydown', (e) => {
+    if (!state || state.phase !== 'playing') return;
+    if (e.key >= '1' && e.key <= '5') {
+      const col = Number(e.key) - 1;
+      if (!heldKeys.has(e.key)) {
+        heldKeys.add(e.key);
+        dispenseFromColumn(col);
+        state.activeHoldCol = col;
+        state.holdElapsed = 0;
+        state.holdNextFire = HOLD_INITIAL_DELAY;
+      }
+    } else if (e.key === 'r' || e.key === 'R') {
+      triggerReturnBooster();
+    }
+  });
+
+  window.addEventListener('keyup', (e) => {
+    heldKeys.delete(e.key);
+    if (e.key >= '1' && e.key <= '5' && state && state.activeHoldCol === Number(e.key) - 1) {
+      state.activeHoldCol = -1;
+    }
+  });
+
+  // ==================== UI & MODAL CONTROLS ====================
+  function showPauseModal() {
+    if (!state) return;
+    state.phase = 'paused';
+    state.activeHoldCol = -1;
+    modalEmoji.textContent = '🍣';
+    modalTitle.textContent = 'Kaiten Sushi';
+    modalDesc.textContent = 'Tryck eller håll in på en kolumn (eller tangent 1–5) för att skicka ut sushi på bandet. Fyll inte bandet till 40/40!';
+    modeSelector.style.display = 'flex';
+    btnModalPrimary.textContent = 'Starta om';
+    btnModalSecondary.textContent = 'Fortsätt';
+    btnModalSecondary.style.display = 'inline-block';
+    modalOverlay.classList.remove('hidden');
+  }
+
+  function showEndModal(won) {
+    state.activeHoldCol = -1;
+    modalEmoji.textContent = won ? '🎉' : '😅';
+    modalTitle.textContent = won ? 'Alla gäster mätta!' : 'Bandet blev fullt!';
+    modalDesc.textContent = won
+      ? `Snyggt jobbat! Du serverade alla ${state.totalCustomers} gäster utan att bandet svämmade över.`
+      : `Du hann servera ${state.completedCustomers} av ${state.totalCustomers} gäster. Testa igen eller använd ↻-knappen i tid!`;
+    modeSelector.style.display = 'flex';
+    btnModalPrimary.textContent = 'Spela igen';
+    btnModalSecondary.style.display = 'none';
+    modalOverlay.classList.remove('hidden');
+  }
+
+  function hideModal() {
+    modalOverlay.classList.add('hidden');
+    if (state && state.phase === 'paused') {
+      state.phase = 'playing';
+    }
+  }
+
+  btnMode.addEventListener('click', showPauseModal);
+
+  btnSpeed.addEventListener('click', () => {
+    speedMultiplier = speedMultiplier === 1 ? 2 : 1;
+    btnSpeed.textContent = speedMultiplier + '×';
+    btnSpeed.classList.toggle('active-speed', speedMultiplier === 2);
+  });
+
+  btnSound.addEventListener('click', () => {
+    const nextMuted = !Audio.isMuted();
+    Audio.setMuted(nextMuted);
+    btnSound.textContent = nextMuted ? '🔇' : '🔊';
+  });
+
+  btnBoost.addEventListener('click', triggerReturnBooster);
+
+  modeSelector.querySelectorAll('.mode-opt').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      modeSelector.querySelectorAll('.mode-opt').forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+      totalTargetCustomers = Number(btn.dataset.customers);
+    });
+  });
+
+  btnModalPrimary.addEventListener('click', () => {
+    startNewGame(totalTargetCustomers);
+  });
+
+  btnModalSecondary.addEventListener('click', hideModal);
+
+  // ==================== MAIN LOOP ====================
+  let lastTs = performance.now();
+  function loop(ts) {
+    const dt = Math.min(0.05, (ts - lastTs) / 1000);
+    lastTs = ts;
+    update(dt);
+    render();
+    requestAnimationFrame(loop);
+  }
+
+  // Start immediately on the iconic 52-customer stage matching the video!
+  startNewGame(52);
+  requestAnimationFrame(loop);
+})();
