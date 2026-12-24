@@ -7,9 +7,9 @@
   // Logical portrait coordinate space (matching modern iPhone aspect ratio in video)
   const W = 430;
   const H = 900;
-  const MAX_BELT = 40;
+  const MAX_BELT = 28;
   const NUM_COLS = 5;
-  const BASE_BELT_SPEED = 0.094; // ~10.6 seconds per clockwise lap (matches video!)
+  const BASE_BELT_SPEED = 0.112; // snappier ~8.9s per lap + progressive ramp
   const HOLD_INITIAL_DELAY = 0.17;
   const HOLD_REPEAT_INTERVAL = 0.21;
 
@@ -214,20 +214,15 @@
       { type: 'ikura',  count: 4 }
     ];
 
-    // Exact opening clusters mirroring the video's 5 columns!
-    // Counts inside these opening clusters:
-    // onigiri: 3 + 3 = 6 (exact match for Girl!)
-    // salmon:  4 + 4 = 8 (exact match for Boy!)
-    // tako:    3 + 3 = 6 (exact match for Redhead!)
-    // tamago:  4 + 3 = 7 (exact match for Brunette!)
-    // Plus wave 1 dig-through pieces:
-    // ebi: 2 + 3 = 5, unagi: 2 + 3 = 5, maguro: 2 + 2 = 4, kappa: 2 + 2 = 4, ikura: 4
+    // Trickier opening clusters with decoy pieces on top (100% exact conservation!)
+    // Wave 0 exact counts: onigiri(6), salmon(8), tako(6), tamago(7)
+    // Wave 1 exact counts: ebi(5), unagi(5), maguro(4), kappa(4), ikura(4)
     const openingCols = [
-      ['ebi', 'ebi', 'onigiri', 'onigiri', 'onigiri', 'maguro', 'maguro', 'tamago', 'tamago', 'tamago'],
-      ['tako', 'tako', 'tako', 'ebi', 'ebi', 'ebi', 'tamago', 'tamago', 'tamago', 'tamago'],
-      ['kappa', 'kappa', 'ikura', 'ikura', 'ikura', 'ikura', 'tako', 'tako', 'tako'],
+      ['ebi', 'ebi', 'maguro', 'onigiri', 'onigiri', 'onigiri', 'tamago', 'tamago', 'tamago'],
+      ['unagi', 'tako', 'tako', 'tako', 'ebi', 'ebi', 'tamago', 'tamago', 'tamago', 'tamago'],
+      ['kappa', 'kappa', 'ikura', 'ikura', 'tako', 'tako', 'tako', 'ikura', 'ikura'],
       ['maguro', 'maguro', 'unagi', 'unagi', 'salmon', 'salmon', 'salmon', 'salmon', 'kappa', 'kappa'],
-      ['unagi', 'unagi', 'unagi', 'salmon', 'salmon', 'salmon', 'salmon', 'onigiri', 'onigiri', 'onigiri']
+      ['unagi', 'unagi', 'ebi', 'salmon', 'salmon', 'salmon', 'salmon', 'maguro', 'onigiri', 'onigiri', 'onigiri']
     ];
     for (let c = 0; c < NUM_COLS; c++) {
       columns[c].push(...openingCols[c]);
@@ -247,27 +242,28 @@
       });
     }
 
-    // If customerCount < 9, trim any extra wave1 pieces not ordered (edge case safety)
-    // With 12, 26, 52, customerCount is always >= 9.
     const remaining = customerCount - ordersQueue.length;
     let styleIdx = 4 + wave1Count;
 
-    // Generate remaining customers in waves of 4
+    // Generate remaining customers in waves of 4 with cross-wave interleaving for deeper strategy!
     let lastTypes = new Set(ordersQueue.slice(-4).map((o) => o.type));
+    const allFutureWaveClusters = [];
+
     for (let wStart = 0; wStart < remaining; wStart += 4) {
       const waveSize = Math.min(4, remaining - wStart);
+      const waveProgress = remaining > 0 ? wStart / remaining : 0;
       const waveOrders = [];
       const chosenTypes = new Set();
 
-      // Pick distinct sushi types for this wave of up to 4 customers
       const candidates = shuffle(SUSHI_TYPES);
       for (let i = 0; i < waveSize; i++) {
-        // Prefer types not currently active so all 4 seated customers want distinct sushi!
         let picked = candidates.find((t) => !chosenTypes.has(t) && !lastTypes.has(t));
         if (!picked) picked = candidates.find((t) => !chosenTypes.has(t));
         chosenTypes.add(picked);
 
-        const count = 4 + Math.floor(Math.random() * 4); // 4..7 pieces per customer
+        // Harder: larger orders (5-8 pieces, ramping up toward 6-9 later in the round!)
+        const minCount = waveProgress > 0.45 ? 6 : 5;
+        const count = minCount + Math.floor(Math.random() * 4);
         const order = {
           type: picked,
           count,
@@ -279,26 +275,36 @@
       }
       lastTypes = chosenTypes;
 
-      // Split each wave's required sushi into clusters of 2-4 and append to the shortest columns
+      // Split into smaller, trickier clusters (1-3 pieces) spread across columns!
       const clusters = [];
       waveOrders.forEach((o) => {
         let left = o.count;
         while (left > 0) {
           let chunk;
-          if (left <= 4) chunk = left;
-          else if (left === 5) chunk = Math.random() < 0.5 ? 2 : 3;
-          else chunk = 2 + Math.floor(Math.random() * 3); // 2..4
+          if (left <= 2) chunk = left;
+          else if (left === 3) chunk = Math.random() < 0.45 ? 1 : 2;
+          else chunk = 1 + Math.floor(Math.random() * 3); // 1..3
           clusters.push({ type: o.type, size: chunk });
           left -= chunk;
         }
       });
 
-      const shuffledClusters = shuffle(clusters);
-      shuffledClusters.forEach((cl) => {
-        // Choose among the 2 shortest columns to keep all 5 columns balanced!
+      allFutureWaveClusters.push(shuffle(clusters));
+    }
+
+    // Interleave adjacent waves slightly (so 30% of wave k+1 sneaks ahead of wave k's bottom!)
+    let carryOver = [];
+    for (let wi = 0; wi < allFutureWaveClusters.length; wi++) {
+      const curr = allFutureWaveClusters[wi];
+      const next = allFutureWaveClusters[wi + 1] || [];
+      const stealCount = next.length > 0 ? Math.min(4, Math.floor(next.length * 0.32)) : 0;
+      const stolen = stealCount > 0 ? next.splice(0, stealCount) : [];
+      const mixed = shuffle([...carryOver, ...curr, ...stolen]);
+      carryOver = [];
+
+      mixed.forEach((cl) => {
         const orderCols = [0, 1, 2, 3, 4].sort((a, b) => columns[a].length - columns[b].length);
-        const pickPool = orderCols.slice(0, 2);
-        // Avoid placing same type directly beneath itself if possible
+        const pickPool = orderCols.slice(0, 3);
         let targetCol = pickPool.find((c) => columns[c][columns[c].length - 1] !== cl.type);
         if (targetCol === undefined) targetCol = pickPool[Math.floor(Math.random() * pickPool.length)];
         for (let k = 0; k < cl.size; k++) {
@@ -344,7 +350,7 @@
       deadlockTimer: 0,
       barShakeTimer: 0,
       pillPop: 1,
-      boostersLeft: 2,
+      boostersLeft: 1,
       hintTimer: 0,
       hasInteracted: false,
       nextItemId: 1,
@@ -555,7 +561,9 @@
 
     if (state.phase !== 'playing') return;
 
-    const effDt = dt * speedMultiplier;
+    // Progressive speed ramp: belt accelerates gently as you progress through the level
+    const progressFactor = 1 + (state.completedCustomers / Math.max(1, state.totalCustomers)) * 0.28;
+    const effDt = dt * speedMultiplier * progressFactor;
     state.beltOffset = (state.beltOffset + BASE_BELT_SPEED * effDt) % 1;
     if (!state.hasInteracted) state.hintTimer += dt;
 
@@ -1398,7 +1406,7 @@
     state.activeHoldCol = -1;
     modalEmoji.textContent = '🍣';
     modalTitle.textContent = 'Kaiten Sushi';
-    modalDesc.textContent = 'Tryck eller håll in på en kolumn (eller tangent 1–5) för att skicka ut sushi på bandet. Fyll inte bandet till 40/40!';
+    modalDesc.textContent = `Tryck eller håll in på en kolumn (eller tangent 1–5) för att skicka ut sushi på bandet. Fyll inte bandet till ${MAX_BELT}/${MAX_BELT}!`;
     modeSelector.style.display = 'flex';
     btnModalPrimary.textContent = 'Starta om';
     btnModalSecondary.textContent = 'Fortsätt';
