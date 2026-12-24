@@ -7,7 +7,7 @@
   // Logical portrait coordinate space (matching modern iPhone aspect ratio in video)
   const W = 430;
   const H = 900;
-  const MAX_BELT = 28;
+  const MAX_BELT = 40;
   const NUM_COLS = 5;
   const BASE_BELT_SPEED = 0.112; // snappier ~8.9s per lap + progressive ramp
   const HOLD_INITIAL_DELAY = 0.17;
