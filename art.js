@@ -218,104 +218,101 @@
     ctx.fill();
 
     if (type === 'onigiri') {
-      // Plump white triangle rice ball
+      // Crisp snow-white triangle rice ball with subtle sesame sprinkle & strong outline
       ctx.beginPath();
-      ctx.moveTo(0, -28);
-      ctx.quadraticCurveTo(22, -16, 30, 16);
-      ctx.quadraticCurveTo(32, 26, 20, 27);
-      ctx.lineTo(-20, 27);
-      ctx.quadraticCurveTo(-32, 26, -30, 16);
-      ctx.quadraticCurveTo(-22, -16, 0, -28);
+      ctx.moveTo(0, -30);
+      ctx.quadraticCurveTo(23, -15, 31, 16);
+      ctx.quadraticCurveTo(33, 27, 20, 28);
+      ctx.lineTo(-20, 28);
+      ctx.quadraticCurveTo(-33, 27, -31, 16);
+      ctx.quadraticCurveTo(-23, -15, 0, -30);
       ctx.closePath();
-      const g = ctx.createRadialGradient(-8, -8, 4, 0, 6, 38);
+      const g = ctx.createRadialGradient(-7, -10, 4, 0, 6, 38);
       g.addColorStop(0, '#ffffff');
-      g.addColorStop(0.7, '#f5f2eb');
-      g.addColorStop(1, '#d8d2c6');
+      g.addColorStop(0.75, '#f7f8fa');
+      g.addColorStop(1, '#dce2ea');
       ctx.fillStyle = g;
       ctx.fill();
-      ctx.strokeStyle = '#928575';
-      ctx.lineWidth = 2.6;
+      ctx.strokeStyle = '#536070';
+      ctx.lineWidth = 3;
       ctx.stroke();
-      // Rice bumps
-      ctx.fillStyle = 'rgba(255,255,255,0.9)';
-      ctx.beginPath();
-      ctx.ellipse(-7, -8, 5, 3, -0.4, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = 'rgba(175,165,150,0.35)';
-      [[-12, 12], [9, 14], [0, 6], [-4, 18], [13, 3]].forEach(([x, y]) => {
+
+      // Tiny black sesame seeds in center so white triangle pops unmistakably
+      ctx.fillStyle = '#2d3640';
+      [[-5, 2], [4, -3], [1, 8], [-8, 12], [8, 11]].forEach(([x, y]) => {
         ctx.beginPath();
-        ctx.ellipse(x, y, 2.8, 1.6, 0.2, 0, Math.PI * 2);
+        ctx.ellipse(x, y, 2.2, 1.3, 0.5, 0, Math.PI * 2);
         ctx.fill();
       });
     } else if (type === 'salmon') {
-      ctx.rotate(-0.22);
-      const g = ctx.createLinearGradient(-32, -14, 32, 16);
-      g.addColorStop(0, '#ff9a52');
-      g.addColorStop(0.45, '#ff7236');
-      g.addColorStop(1, '#e64d19');
+      // Bright tangerine-orange sashimi wedge with bold wide white fat stripes
+      ctx.rotate(-0.18);
+      const g = ctx.createLinearGradient(-32, -16, 32, 16);
+      g.addColorStop(0, '#ffb057');
+      g.addColorStop(0.5, '#ff771c');
+      g.addColorStop(1, '#eb5300');
       ctx.fillStyle = g;
-      ctx.strokeStyle = '#9c2f0c';
-      ctx.lineWidth = 2.6;
+      ctx.strokeStyle = '#8f3000';
+      ctx.lineWidth = 2.8;
       ctx.beginPath();
-      ctx.moveTo(-32, 6);
-      ctx.quadraticCurveTo(-30, -16, 0, -17);
-      ctx.quadraticCurveTo(32, -16, 33, 6);
-      ctx.quadraticCurveTo(30, 17, 0, 16);
-      ctx.quadraticCurveTo(-30, 17, -32, 6);
+      ctx.moveTo(-33, 6);
+      ctx.quadraticCurveTo(-28, -18, 2, -18);
+      ctx.quadraticCurveTo(32, -17, 34, 7);
+      ctx.quadraticCurveTo(28, 18, 0, 17);
+      ctx.quadraticCurveTo(-28, 18, -33, 6);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
 
-      // White marbling stripes
+      // Bold high-contrast white marbling stripes
       ctx.save();
       ctx.clip();
-      ctx.strokeStyle = 'rgba(255, 240, 224, 0.88)';
-      ctx.lineWidth = 3.2;
+      ctx.strokeStyle = 'rgba(255, 250, 242, 0.96)';
+      ctx.lineWidth = 4.2;
       ctx.lineCap = 'round';
-      for (let x = -22; x <= 24; x += 11) {
+      for (let x = -22; x <= 24; x += 12) {
         ctx.beginPath();
-        ctx.moveTo(x - 6, -18);
-        ctx.quadraticCurveTo(x + 2, 0, x - 3, 18);
+        ctx.moveTo(x - 7, -20);
+        ctx.quadraticCurveTo(x + 2, 0, x - 3, 20);
         ctx.stroke();
       }
-      // Gloss
-      ctx.fillStyle = 'rgba(255,255,255,0.28)';
+      ctx.fillStyle = 'rgba(255,255,255,0.3)';
       ctx.beginPath();
-      ctx.ellipse(-4, -8, 18, 4.5, 0, 0, Math.PI * 2);
+      ctx.ellipse(-4, -9, 18, 4.5, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     } else if (type === 'tako') {
-      // Curled pink octopus tentacle with white suction cups
+      // Vivid violet-pink curled octopus tentacle with prominent white suction cups
       ctx.save();
-      const g = ctx.createLinearGradient(-25, -22, 24, 24);
-      g.addColorStop(0, '#ff9fc4');
-      g.addColorStop(0.5, '#f25d94');
-      g.addColorStop(1, '#c93870');
-      ctx.strokeStyle = '#8a234b';
-      ctx.lineWidth = 2.6;
+      const g = ctx.createLinearGradient(-26, -24, 24, 24);
+      g.addColorStop(0, '#ff8ad4');
+      g.addColorStop(0.5, '#de369d');
+      g.addColorStop(1, '#9c1769');
+      ctx.strokeStyle = '#630c42';
+      ctx.lineWidth = 2.8;
       ctx.fillStyle = g;
       ctx.beginPath();
-      ctx.moveTo(-26, 12);
-      ctx.bezierCurveTo(-32, -18, 6, -30, 24, -12);
-      ctx.bezierCurveTo(34, -2, 26, 18, 10, 17);
-      ctx.bezierCurveTo(-2, 16, -2, 2, 8, 2);
-      ctx.bezierCurveTo(13, 2, 13, 8, 8, 9);
-      ctx.bezierCurveTo(15, 11, 20, 4, 15, -4);
-      ctx.bezierCurveTo(6, -15, -16, -8, -14, 12);
-      ctx.quadraticCurveTo(-14, 20, -21, 19);
-      ctx.quadraticCurveTo(-26, 18, -26, 12);
+      ctx.moveTo(-27, 13);
+      ctx.bezierCurveTo(-34, -19, 6, -32, 25, -13);
+      ctx.bezierCurveTo(35, -2, 27, 19, 10, 18);
+      ctx.bezierCurveTo(-3, 17, -3, 2, 8, 2);
+      ctx.bezierCurveTo(14, 2, 14, 9, 8, 10);
+      ctx.bezierCurveTo(16, 12, 21, 4, 16, -4);
+      ctx.bezierCurveTo(6, -16, -16, -8, -14, 13);
+      ctx.quadraticCurveTo(-14, 21, -22, 20);
+      ctx.quadraticCurveTo(-27, 19, -27, 13);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
 
-      // Suction cups (white dots)
+      // Big bright white suction cups
       const cups = [
-        [-21, 4, 4.2], [-18, -8, 4.0], [-7, -16, 3.8], [7, -15, 3.6], [19, -7, 3.4], [19, 6, 3.1]
+        [-21, 4, 4.8], [-17, -9, 4.6], [-6, -17, 4.4], [8, -16, 4.2], [20, -7, 4.0], [19, 7, 3.6]
       ];
       cups.forEach(([x, y, r]) => {
-        ctx.fillStyle = '#fff5f8';
-        ctx.strokeStyle = '#d15a88';
-        ctx.lineWidth = 1.5;
+        ctx.fillStyle = '#ffffff';
+        ctx.strokeStyle = '#9c1769';
+        ctx.lineWidth = 1.8;
         ctx.beginPath();
         ctx.arc(x, y, r, 0, Math.PI * 2);
         ctx.fill();
@@ -323,207 +320,208 @@
       });
       ctx.restore();
     } else if (type === 'tamago') {
-      // Rolled golden yellow omelet slice with spiral
-      ctx.rotate(-0.14);
-      const g = ctx.createLinearGradient(-26, -20, 26, 20);
-      g.addColorStop(0, '#fff078');
-      g.addColorStop(0.5, '#ffd736');
-      g.addColorStop(1, '#e8a809');
+      // Bright canary-yellow thick layered Japanese omelet block
+      ctx.rotate(-0.1);
+      const g = ctx.createLinearGradient(-28, -20, 28, 20);
+      g.addColorStop(0, '#fff770');
+      g.addColorStop(0.55, '#ffe01b');
+      g.addColorStop(1, '#e8ad00');
       ctx.fillStyle = g;
-      ctx.strokeStyle = '#9c6b08';
-      ctx.lineWidth = 2.6;
-      roundRect(ctx, -30, -18, 60, 36, 14);
+      ctx.strokeStyle = '#8c5d00';
+      ctx.lineWidth = 2.8;
+      roundRect(ctx, -31, -20, 62, 40, 10);
       ctx.fill();
       ctx.stroke();
 
-      // Inner lighter egg face
-      ctx.fillStyle = '#fff394';
-      roundRect(ctx, -23, -12, 46, 24, 9);
+      // Inner bright yellow face + bold golden swirl
+      ctx.fillStyle = '#fff899';
+      roundRect(ctx, -24, -14, 48, 28, 6);
       ctx.fill();
-
-      // Swirl line
-      ctx.strokeStyle = '#d48d11';
-      ctx.lineWidth = 2.4;
+      ctx.strokeStyle = '#c47b00';
+      ctx.lineWidth = 2.8;
       ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.moveTo(-16, 0);
-      ctx.bezierCurveTo(-16, -8, 16, -8, 16, 0);
-      ctx.bezierCurveTo(16, 7, -8, 7, -8, 1);
-      ctx.bezierCurveTo(-8, -3, 6, -3, 6, 1);
+      ctx.moveTo(-17, 0);
+      ctx.bezierCurveTo(-17, -9, 17, -9, 17, 0);
+      ctx.bezierCurveTo(17, 8, -9, 8, -9, 1);
+      ctx.bezierCurveTo(-9, -3, 7, -3, 7, 1);
       ctx.stroke();
     } else if (type === 'ebi') {
-      // Pale pink & white striped shrimp with forked tail
-      ctx.rotate(-0.12);
-      // Forked tail on right
-      ctx.fillStyle = '#ff6b6b';
-      ctx.strokeStyle = '#a83434';
-      ctx.lineWidth = 2.2;
-      ctx.beginPath();
-      ctx.moveTo(20, 0);
-      ctx.lineTo(35, -11);
-      ctx.quadraticCurveTo(32, -1, 25, 2);
-      ctx.lineTo(35, 11);
-      ctx.quadraticCurveTo(25, 10, 19, 4);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-
-      // Curved shrimp body
-      const g = ctx.createLinearGradient(-30, -14, 24, 14);
-      g.addColorStop(0, '#fff7f5');
-      g.addColorStop(0.5, '#ffdad4');
-      g.addColorStop(1, '#ffa599');
-      ctx.fillStyle = g;
-      ctx.strokeStyle = '#a84742';
+      // High-contrast snow-white & crimson-coral banded curved shrimp with big forked red tail
+      ctx.rotate(-0.14);
+      // Prominent bright crimson forked tail fin on right
+      ctx.fillStyle = '#ff3838';
+      ctx.strokeStyle = '#8c1111';
       ctx.lineWidth = 2.5;
       ctx.beginPath();
-      ctx.moveTo(-31, 6);
-      ctx.quadraticCurveTo(-24, -18, 2, -15);
-      ctx.quadraticCurveTo(22, -12, 24, 2);
-      ctx.quadraticCurveTo(20, 12, 2, 10);
-      ctx.quadraticCurveTo(-18, 9, -24, 15);
-      ctx.quadraticCurveTo(-32, 14, -31, 6);
+      ctx.moveTo(16, 0);
+      ctx.lineTo(37, -15);
+      ctx.quadraticCurveTo(33, -1, 24, 2);
+      ctx.lineTo(37, 15);
+      ctx.quadraticCurveTo(24, 13, 16, 5);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
 
-      // Pink-orange shrimp stripes
+      // Crisp curved C-shaped white shrimp body
+      const g = ctx.createLinearGradient(-32, -16, 22, 16);
+      g.addColorStop(0, '#ffffff');
+      g.addColorStop(0.7, '#fff2f0');
+      g.addColorStop(1, '#ffd4ce');
+      ctx.fillStyle = g;
+      ctx.strokeStyle = '#8c2323';
+      ctx.lineWidth = 2.8;
+      ctx.beginPath();
+      ctx.moveTo(-33, 8);
+      ctx.quadraticCurveTo(-25, -21, 1, -17);
+      ctx.quadraticCurveTo(21, -14, 22, 2);
+      ctx.quadraticCurveTo(18, 12, 1, 9);
+      ctx.quadraticCurveTo(-17, 8, -23, 18);
+      ctx.quadraticCurveTo(-34, 17, -33, 8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Bold coral-red stripes across pure white body
       ctx.save();
       ctx.clip();
-      ctx.fillStyle = '#ff7b6b';
-      [-20, -8, 4, 14].forEach((x) => {
+      ctx.fillStyle = '#ff4d40';
+      [-21, -8, 5, 16].forEach((x) => {
         ctx.beginPath();
-        ctx.ellipse(x, -4, 4.2, 16, 0.2, 0, Math.PI * 2);
+        ctx.ellipse(x, -4, 4.6, 19, 0.18, 0, Math.PI * 2);
         ctx.fill();
       });
       ctx.restore();
     } else if (type === 'unagi') {
-      // Rich caramelized grilled eel / seared stripe fillet
-      ctx.rotate(-0.2);
-      const g = ctx.createLinearGradient(-32, -15, 32, 16);
-      g.addColorStop(0, '#f2873a');
-      g.addColorStop(0.5, '#cc4b1b');
-      g.addColorStop(1, '#8c2808');
+      // Rich DARK mahogany/teriyaki-brown glazed eel with bright toasted sesame seeds!
+      ctx.rotate(-0.18);
+      const g = ctx.createLinearGradient(-32, -16, 32, 16);
+      g.addColorStop(0, '#96471c');
+      g.addColorStop(0.5, '#63290b');
+      g.addColorStop(1, '#3b1504');
       ctx.fillStyle = g;
-      ctx.strokeStyle = '#5c1805';
-      ctx.lineWidth = 2.6;
+      ctx.strokeStyle = '#240c02';
+      ctx.lineWidth = 2.8;
       ctx.beginPath();
-      ctx.moveTo(-32, 4);
-      ctx.quadraticCurveTo(-28, -16, 0, -16);
-      ctx.quadraticCurveTo(29, -16, 32, 5);
-      ctx.quadraticCurveTo(28, 16, 0, 15);
-      ctx.quadraticCurveTo(-28, 16, -32, 4);
+      ctx.moveTo(-33, 5);
+      ctx.quadraticCurveTo(-28, -17, 0, -17);
+      ctx.quadraticCurveTo(29, -17, 33, 6);
+      ctx.quadraticCurveTo(28, 17, 0, 16);
+      ctx.quadraticCurveTo(-28, 17, -33, 5);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
 
-      // Caramelized diagonal stripes + sesame dots
+      // Charred grill marks + bright cream/gold sesame dots (super distinct from orange salmon!)
       ctx.save();
       ctx.clip();
-      ctx.strokeStyle = '#ffd194';
-      ctx.lineWidth = 3.5;
+      ctx.strokeStyle = 'rgba(26, 9, 2, 0.65)';
+      ctx.lineWidth = 3.2;
       for (let x = -20; x <= 20; x += 12) {
         ctx.beginPath();
         ctx.moveTo(x - 6, -18);
         ctx.lineTo(x + 4, 18);
         ctx.stroke();
       }
-      // Glossy glaze
-      ctx.fillStyle = 'rgba(255,255,255,0.28)';
+      // Glossy glaze sheen
+      ctx.fillStyle = 'rgba(255, 224, 185, 0.25)';
       ctx.beginPath();
-      ctx.ellipse(-2, -7, 17, 4, 0, 0, Math.PI * 2);
+      ctx.ellipse(-2, -8, 20, 4.2, 0, 0, Math.PI * 2);
       ctx.fill();
+      // Bright toasted sesame seeds
+      ctx.fillStyle = '#fff0b3';
+      [[-16, -2], [-6, 5], [4, -4], [14, 3], [-10, -8], [10, -8], [0, 8]].forEach(([sx, sy]) => {
+        ctx.beginPath();
+        ctx.ellipse(sx, sy, 2.8, 1.5, 0.4, 0, Math.PI * 2);
+        ctx.fill();
+      });
       ctx.restore();
     } else if (type === 'maguro') {
-      // Deep crimson/ruby tuna slice
-      ctx.rotate(-0.22);
-      const g = ctx.createLinearGradient(-30, -14, 30, 16);
-      g.addColorStop(0, '#ff5c77');
-      g.addColorStop(0.5, '#e02847');
-      g.addColorStop(1, '#a8132d');
+      // Deep vivid ruby-crimson angular sashimi rectangle with bright green wasabi dot
+      ctx.rotate(-0.14);
+      const g = ctx.createLinearGradient(-32, -16, 32, 16);
+      g.addColorStop(0, '#f02944');
+      g.addColorStop(0.55, '#c40f2a');
+      g.addColorStop(1, '#7d0618');
       ctx.fillStyle = g;
-      ctx.strokeStyle = '#730c1e';
-      ctx.lineWidth = 2.6;
-      roundRect(ctx, -32, -15, 64, 30, 14);
-      ctx.fill();
-      ctx.stroke();
-      // Subtle tuna muscle shine
-      ctx.strokeStyle = 'rgba(255, 195, 206, 0.45)';
-      ctx.lineWidth = 2.4;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(-18, -6);
-      ctx.quadraticCurveTo(0, -10, 18, -5);
-      ctx.stroke();
-      ctx.fillStyle = 'rgba(255,255,255,0.26)';
-      ctx.beginPath();
-      ctx.ellipse(-8, -7, 13, 3.5, -0.1, 0, Math.PI * 2);
-      ctx.fill();
-    } else if (type === 'kappa') {
-      // Fresh round green cucumber slice
-      const g = ctx.createRadialGradient(-6, -6, 4, 0, 0, 27);
-      g.addColorStop(0, '#e3ffc2');
-      g.addColorStop(0.68, '#a6eb67');
-      g.addColorStop(0.86, '#59b832');
-      g.addColorStop(1, '#398a1d');
-      ctx.fillStyle = g;
-      ctx.strokeStyle = '#256111';
+      ctx.strokeStyle = '#4f030e';
       ctx.lineWidth = 2.8;
-      ctx.beginPath();
-      ctx.arc(0, 0, 26, 0, Math.PI * 2);
+      roundRect(ctx, -32, -16, 64, 32, 6);
       ctx.fill();
       ctx.stroke();
 
-      // Inner seed star
-      ctx.fillStyle = '#f2ffd9';
+      // Crisp glossy tuna highlight
+      ctx.fillStyle = 'rgba(255, 210, 218, 0.34)';
+      roundRect(ctx, -26, -11, 52, 6, 3);
+      ctx.fill();
+
+      // Tiny bright lime wasabi dab in center-top so tuna is unmistakable from salmon/unagi!
+      ctx.fillStyle = '#8de83c';
+      ctx.strokeStyle = '#3f7d0f';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, 5.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    } else if (type === 'kappa') {
+      // Vivid bright emerald green round cucumber slice
+      const g = ctx.createRadialGradient(-5, -5, 3, 0, 0, 27);
+      g.addColorStop(0, '#ecffd1');
+      g.addColorStop(0.62, '#99f054');
+      g.addColorStop(0.84, '#2eb82e');
+      g.addColorStop(1, '#1a7d1a');
+      ctx.fillStyle = g;
+      ctx.strokeStyle = '#0e4d0e';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, 0, 27, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Crisp 6-petal seed star
+      ctx.fillStyle = '#ffffff';
       for (let i = 0; i < 6; i++) {
         const a = (i * Math.PI) / 3;
         ctx.save();
         ctx.rotate(a);
         ctx.beginPath();
-        ctx.ellipse(9, 0, 4.5, 2.3, 0, 0, Math.PI * 2);
+        ctx.ellipse(9.5, 0, 4.8, 2.4, 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
       }
-      // Shine
-      ctx.fillStyle = 'rgba(255,255,255,0.35)';
-      ctx.beginPath();
-      ctx.arc(-9, -10, 5, 0, Math.PI * 2);
-      ctx.fill();
     } else if (type === 'ikura') {
-      // Shiso green leaf peeking beneath gleaming roe pearls
-      ctx.fillStyle = '#48b538';
-      ctx.strokeStyle = '#266e1b';
-      ctx.lineWidth = 2.2;
+      // Prominent dark-emerald shiso leaf behind gleaming red-orange caviar spheres
+      ctx.fillStyle = '#249c2f';
+      ctx.strokeStyle = '#0f5215';
+      ctx.lineWidth = 2.4;
       ctx.beginPath();
-      ctx.ellipse(-14, -10, 14, 9, -0.5, 0, Math.PI * 2);
-      ctx.ellipse(15, -9, 13, 8, 0.5, 0, Math.PI * 2);
+      ctx.ellipse(-15, -12, 16, 10, -0.55, 0, Math.PI * 2);
+      ctx.ellipse(16, -11, 15, 9.5, 0.55, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
 
-      // Cluster of shiny orange-red salmon roe pearls
+      // Cluster of large glossy vermilion-orange roe pearls
       const pearls = [
-        [-16, 8], [-6, 12], [6, 12], [16, 8],
+        [-16, 9], [-5, 13], [6, 13], [16, 9],
         [-20, -1], [-10, 2], [0, 3], [10, 2], [20, -1],
-        [-12, -9], [0, -10], [12, -9],
-        [-5, -3], [6, -3], [0, -15]
+        [-12, -10], [0, -11], [12, -10],
+        [-5, -4], [6, -4], [0, -17]
       ];
       pearls.forEach(([px, py]) => {
-        const pg = ctx.createRadialGradient(px - 2.5, py - 2.5, 1, px, py, 8);
-        pg.addColorStop(0, '#ffae42');
-        pg.addColorStop(0.45, '#ff4d14');
-        pg.addColorStop(1, '#b51d05');
+        const pg = ctx.createRadialGradient(px - 2.5, py - 2.5, 1, px, py, 8.2);
+        pg.addColorStop(0, '#ffd052');
+        pg.addColorStop(0.45, '#ff4008');
+        pg.addColorStop(1, '#a61400');
         ctx.fillStyle = pg;
-        ctx.strokeStyle = '#8c1704';
-        ctx.lineWidth = 1.4;
+        ctx.strokeStyle = '#6e0d00';
+        ctx.lineWidth = 1.5;
         ctx.beginPath();
-        ctx.arc(px, py, 7.2, 0, Math.PI * 2);
+        ctx.arc(px, py, 7.6, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
-        // Specular pearl glint
-        ctx.fillStyle = 'rgba(255,255,255,0.88)';
+        ctx.fillStyle = 'rgba(255,255,255,0.92)';
         ctx.beginPath();
-        ctx.arc(px - 2.4, py - 2.4, 2.1, 0, Math.PI * 2);
+        ctx.arc(px - 2.5, py - 2.5, 2.3, 0, Math.PI * 2);
         ctx.fill();
       });
     }
@@ -581,12 +579,12 @@
       ctx.save();
       ctx.translate(0, -4);
       const g = ctx.createLinearGradient(-32, -14, 32, 16);
-      g.addColorStop(0, '#ffa059');
-      g.addColorStop(0.5, '#ff7033');
-      g.addColorStop(1, '#de4614');
+      g.addColorStop(0, '#ffb057');
+      g.addColorStop(0.5, '#ff771c');
+      g.addColorStop(1, '#e64d00');
       ctx.fillStyle = g;
-      ctx.strokeStyle = '#992b09';
-      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = '#8f3000';
+      ctx.lineWidth = 2.6;
       ctx.beginPath();
       ctx.moveTo(-33, 4);
       ctx.quadraticCurveTo(-29, -18, 0, -18);
@@ -597,12 +595,12 @@
       ctx.fill();
       ctx.stroke();
       ctx.clip();
-      ctx.strokeStyle = 'rgba(255, 242, 228, 0.9)';
-      ctx.lineWidth = 3.2;
-      for (let x = -22; x <= 24; x += 11) {
+      ctx.strokeStyle = 'rgba(255, 250, 242, 0.96)';
+      ctx.lineWidth = 4;
+      for (let x = -22; x <= 24; x += 12) {
         ctx.beginPath();
-        ctx.moveTo(x - 5, -20);
-        ctx.quadraticCurveTo(x + 3, 0, x - 2, 18);
+        ctx.moveTo(x - 6, -20);
+        ctx.quadraticCurveTo(x + 2, 0, x - 2, 18);
         ctx.stroke();
       }
       ctx.fillStyle = 'rgba(255,255,255,0.28)';
@@ -612,34 +610,34 @@
       ctx.restore();
     } else if (type === 'tako') {
       drawRiceBase(ctx, 27, 15, 9);
-      // Pink octopus topping draped across rice
+      // Vivid violet-pink octopus topping draped across rice with bold white suckers
       ctx.save();
       ctx.translate(0, -4);
       const g = ctx.createLinearGradient(-30, -14, 30, 14);
-      g.addColorStop(0, '#ffaccb');
-      g.addColorStop(0.55, '#f25c94');
-      g.addColorStop(1, '#c7346c');
+      g.addColorStop(0, '#ff8ad4');
+      g.addColorStop(0.55, '#de369d');
+      g.addColorStop(1, '#9c1769');
       ctx.fillStyle = g;
-      ctx.strokeStyle = '#872149';
-      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = '#630c42';
+      ctx.lineWidth = 2.6;
       ctx.beginPath();
-      ctx.moveTo(-32, 6);
-      ctx.quadraticCurveTo(-26, -16, 0, -16);
-      ctx.quadraticCurveTo(28, -16, 32, 4);
-      ctx.quadraticCurveTo(27, 14, 15, 11);
+      ctx.moveTo(-33, 6);
+      ctx.quadraticCurveTo(-26, -17, 0, -17);
+      ctx.quadraticCurveTo(28, -17, 33, 4);
+      ctx.quadraticCurveTo(27, 15, 15, 11);
       ctx.quadraticCurveTo(0, 13, -16, 11);
-      ctx.quadraticCurveTo(-28, 15, -32, 6);
+      ctx.quadraticCurveTo(-28, 16, -33, 6);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
 
-      // White sucker bumps on left/right edge
-      [[-22, 2], [-15, -6], [16, -6], [23, 1]].forEach(([x, y]) => {
-        ctx.fillStyle = '#fff3f8';
-        ctx.strokeStyle = '#c74c7d';
-        ctx.lineWidth = 1.4;
+      // Big white sucker bumps on both sides
+      [[-23, 2], [-16, -7], [16, -7], [24, 1]].forEach(([x, y]) => {
+        ctx.fillStyle = '#ffffff';
+        ctx.strokeStyle = '#9c1769';
+        ctx.lineWidth = 1.7;
         ctx.beginPath();
-        ctx.arc(x, y, 3.6, 0, Math.PI * 2);
+        ctx.arc(x, y, 4.2, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
       });
@@ -650,61 +648,60 @@
       ctx.save();
       ctx.translate(0, -6);
       const g = ctx.createLinearGradient(-28, -15, 28, 15);
-      g.addColorStop(0, '#fff27d');
-      g.addColorStop(0.55, '#ffd62e');
-      g.addColorStop(1, '#e6a305');
+      g.addColorStop(0, '#fff770');
+      g.addColorStop(0.55, '#ffe01b');
+      g.addColorStop(1, '#e6a800');
       ctx.fillStyle = g;
-      ctx.strokeStyle = '#996705';
-      ctx.lineWidth = 2.6;
-      roundRect(ctx, -31, -15, 62, 29, 10);
+      ctx.strokeStyle = '#8c5d00';
+      ctx.lineWidth = 2.8;
+      roundRect(ctx, -32, -16, 64, 30, 8);
       ctx.fill();
       ctx.stroke();
-      // Gloss on tamago
-      ctx.fillStyle = 'rgba(255,255,255,0.42)';
-      roundRect(ctx, -25, -11, 50, 7, 4);
+      ctx.fillStyle = 'rgba(255,255,255,0.45)';
+      roundRect(ctx, -26, -12, 52, 7, 4);
       ctx.fill();
       ctx.restore();
       drawNoriBand(ctx, 15, -21, 23);
     } else if (type === 'ebi') {
       drawRiceBase(ctx, 26, 14, 9);
       ctx.save();
-      ctx.translate(-3, -4);
-      // Forked shrimp tail on right
-      ctx.fillStyle = '#ff6961';
-      ctx.strokeStyle = '#9e2e2e';
-      ctx.lineWidth = 2.2;
+      ctx.translate(-4, -4);
+      // Prominent bright red forked shrimp tail on right
+      ctx.fillStyle = '#ff3838';
+      ctx.strokeStyle = '#8c1111';
+      ctx.lineWidth = 2.4;
       ctx.beginPath();
-      ctx.moveTo(22, -2);
-      ctx.lineTo(37, -12);
-      ctx.quadraticCurveTo(33, -1, 27, 1);
-      ctx.lineTo(37, 10);
-      ctx.quadraticCurveTo(26, 9, 21, 3);
+      ctx.moveTo(20, -2);
+      ctx.lineTo(39, -14);
+      ctx.quadraticCurveTo(35, -1, 27, 1);
+      ctx.lineTo(39, 13);
+      ctx.quadraticCurveTo(26, 11, 20, 4);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
 
-      // Shrimp body over rice
+      // Pure white & crimson-coral striped shrimp body
       const g = ctx.createLinearGradient(-28, -14, 24, 12);
-      g.addColorStop(0, '#fff7f4');
-      g.addColorStop(0.6, '#ffdad4');
-      g.addColorStop(1, '#ffa89e');
+      g.addColorStop(0, '#ffffff');
+      g.addColorStop(0.7, '#fff2f0');
+      g.addColorStop(1, '#ffd4ce');
       ctx.fillStyle = g;
-      ctx.strokeStyle = '#a3433d';
-      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = '#8c2323';
+      ctx.lineWidth = 2.6;
       ctx.beginPath();
       ctx.moveTo(-30, 5);
-      ctx.quadraticCurveTo(-24, -17, 2, -15);
-      ctx.quadraticCurveTo(23, -12, 25, 2);
+      ctx.quadraticCurveTo(-24, -18, 2, -16);
+      ctx.quadraticCurveTo(23, -13, 25, 2);
       ctx.quadraticCurveTo(20, 12, 0, 11);
       ctx.quadraticCurveTo(-23, 12, -30, 5);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
       ctx.clip();
-      ctx.fillStyle = '#ff7966';
+      ctx.fillStyle = '#ff4d40';
       [-18, -6, 6, 16].forEach((x) => {
         ctx.beginPath();
-        ctx.ellipse(x, -3, 4.2, 16, 0.15, 0, Math.PI * 2);
+        ctx.ellipse(x, -3, 4.6, 17, 0.15, 0, Math.PI * 2);
         ctx.fill();
       });
       ctx.restore();
@@ -712,13 +709,14 @@
       drawRiceBase(ctx, 27, 14, 9);
       ctx.save();
       ctx.translate(0, -4);
+      // Dark teriyaki-brown grilled eel with golden sesame dots
       const g = ctx.createLinearGradient(-32, -14, 32, 14);
-      g.addColorStop(0, '#f2873a');
-      g.addColorStop(0.5, '#cc4b1b');
-      g.addColorStop(1, '#8c2808');
+      g.addColorStop(0, '#96471c');
+      g.addColorStop(0.5, '#63290b');
+      g.addColorStop(1, '#3b1504');
       ctx.fillStyle = g;
-      ctx.strokeStyle = '#5c1805';
-      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = '#240c02';
+      ctx.lineWidth = 2.6;
       ctx.beginPath();
       ctx.moveTo(-33, 5);
       ctx.quadraticCurveTo(-28, -16, 0, -16);
@@ -729,50 +727,63 @@
       ctx.fill();
       ctx.stroke();
       ctx.clip();
-      ctx.strokeStyle = '#ffd194';
-      ctx.lineWidth = 3.2;
+      ctx.strokeStyle = 'rgba(26, 9, 2, 0.65)';
+      ctx.lineWidth = 3;
       for (let x = -22; x <= 22; x += 11) {
         ctx.beginPath();
         ctx.moveTo(x - 4, -18);
         ctx.lineTo(x + 4, 18);
         ctx.stroke();
       }
+      ctx.fillStyle = '#fff0b3';
+      [[-20, -3], [-15, 4], [15, -4], [21, 3]].forEach(([sx, sy]) => {
+        ctx.beginPath();
+        ctx.ellipse(sx, sy, 2.6, 1.4, 0.3, 0, Math.PI * 2);
+        ctx.fill();
+      });
       ctx.restore();
       drawNoriBand(ctx, 14, -20, 23);
     } else if (type === 'maguro') {
       drawRiceBase(ctx, 27, 15, 9);
       ctx.save();
       ctx.translate(0, -5);
-      const g = ctx.createLinearGradient(-30, -14, 30, 14);
-      g.addColorStop(0, '#ff5c78');
-      g.addColorStop(0.5, '#e02646');
-      g.addColorStop(1, '#a31029');
+      // Deep vivid ruby-crimson angular tuna block + tiny lime wasabi dab
+      const g = ctx.createLinearGradient(-32, -14, 32, 14);
+      g.addColorStop(0, '#f02944');
+      g.addColorStop(0.55, '#c40f2a');
+      g.addColorStop(1, '#7d0618');
       ctx.fillStyle = g;
-      ctx.strokeStyle = '#6e0b1c';
-      ctx.lineWidth = 2.5;
-      roundRect(ctx, -33, -14, 66, 28, 13);
+      ctx.strokeStyle = '#4f030e';
+      ctx.lineWidth = 2.6;
+      roundRect(ctx, -33, -15, 66, 29, 6);
       ctx.fill();
       ctx.stroke();
-      ctx.fillStyle = 'rgba(255,255,255,0.28)';
-      ctx.beginPath();
-      ctx.ellipse(-6, -7, 16, 3.6, 0, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255,215,222,0.34)';
+      roundRect(ctx, -27, -10, 54, 5.5, 3);
       ctx.fill();
+      // Bright green wasabi garnish dot
+      ctx.fillStyle = '#8de83c';
+      ctx.strokeStyle = '#3f7d0f';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(0, 1, 5.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
       ctx.restore();
     } else if (type === 'kappa') {
-      // Cucumber Maki Roll (cylinder seen from slightly above)
+      // Cucumber Maki Roll with extra-vivid green center
       ctx.fillStyle = 'rgba(40, 22, 10, 0.22)';
       ctx.beginPath();
       ctx.ellipse(0, 20, 25, 10, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // Nori cylinder side
       const ng = ctx.createLinearGradient(-24, 0, 24, 0);
-      ng.addColorStop(0, '#1b2b20');
-      ng.addColorStop(0.45, '#2b4232');
-      ng.addColorStop(1, '#121f16');
+      ng.addColorStop(0, '#16261b');
+      ng.addColorStop(0.45, '#27402e');
+      ng.addColorStop(1, '#0e1a12');
       ctx.fillStyle = ng;
-      ctx.strokeStyle = '#0d1710';
-      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = '#0a120d';
+      ctx.lineWidth = 2.6;
       ctx.beginPath();
       ctx.ellipse(0, 12, 24, 13, 0, 0, Math.PI);
       ctx.lineTo(-24, -6);
@@ -781,26 +792,25 @@
       ctx.fill();
       ctx.stroke();
 
-      // Top rice circle
-      ctx.fillStyle = '#faf7f0';
-      ctx.strokeStyle = '#1b2b20';
+      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = '#16261b';
       ctx.lineWidth = 3.2;
       ctx.beginPath();
       ctx.ellipse(0, -6, 22, 12, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
 
-      // Bright green cucumber center
-      ctx.fillStyle = '#5dc734';
-      ctx.strokeStyle = '#2d7514';
-      ctx.lineWidth = 1.8;
+      // Bigger vivid emerald green cucumber core
+      ctx.fillStyle = '#2ecc3b';
+      ctx.strokeStyle = '#166e1d';
+      ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.ellipse(0, -6, 11.5, 6.5, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, -6, 13.5, 7.8, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
-      ctx.fillStyle = '#d6ff9e';
+      ctx.fillStyle = '#dcffad';
       ctx.beginPath();
-      ctx.ellipse(0, -6, 6.5, 3.5, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, -6, 7.5, 4.2, 0, 0, Math.PI * 2);
       ctx.fill();
     } else if (type === 'ikura') {
       // Ikura Gunkan Maki (nori cup overflowing with glowing roe pearls)
