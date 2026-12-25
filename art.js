@@ -877,7 +877,80 @@
     ctx.restore();
   }
 
-  // Draw cute cartoon customer avatar with live emotions & eating chopsticks
+  // Draw gleaming silver restaurant cloche dome with golden '?' for mystery pieces
+  function drawMysteryCloche(ctx, x, y, size) {
+    ctx.save();
+    ctx.translate(x, y);
+    const s = size / 100;
+    ctx.scale(s, s);
+
+    // Soft shadow
+    ctx.fillStyle = 'rgba(65, 38, 14, 0.24)';
+    ctx.beginPath();
+    ctx.ellipse(0, 20, 32, 10, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Base platter rim
+    const rimG = ctx.createLinearGradient(-34, 10, 34, 22);
+    rimG.addColorStop(0, '#eef4fa');
+    rimG.addColorStop(0.5, '#b6c7d9');
+    rimG.addColorStop(1, '#798da3');
+    ctx.fillStyle = rimG;
+    ctx.strokeStyle = '#3b4c5e';
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.ellipse(0, 14, 34, 11, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Top handle knob
+    ctx.fillStyle = '#ffd64d';
+    ctx.strokeStyle = '#8a5a08';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.arc(0, -24, 6.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Silver metallic dome
+    const domeG = ctx.createRadialGradient(-10, -10, 4, 0, 2, 34);
+    domeG.addColorStop(0, '#ffffff');
+    domeG.addColorStop(0.42, '#d5e2f0');
+    domeG.addColorStop(0.85, '#8fa4ba');
+    domeG.addColorStop(1, '#61758a');
+    ctx.fillStyle = domeG;
+    ctx.strokeStyle = '#3b4c5e';
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.arc(0, 12, 29, Math.PI, 0);
+    ctx.quadraticCurveTo(0, 19, -29, 12);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Curved specular shine streak
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
+    ctx.lineWidth = 3.6;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.arc(0, 12, 21, Math.PI * 1.15, Math.PI * 1.42);
+    ctx.stroke();
+
+    // Bold golden '?' badge on dome
+    ctx.font = '900 28px "Fredoka", "Nunito", "Segoe UI", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = '#5c3400';
+    ctx.lineJoin = 'round';
+    ctx.strokeText('?', 0, 1);
+    ctx.fillStyle = '#ffe14d';
+    ctx.fillText('?', 0, 1);
+
+    ctx.restore();
+  }
+
+  // Draw cute cartoon customer avatar with live emotions, VIP crown & eating chopsticks
   function drawCustomer(ctx, customer, x, y, scale, time) {
     const st = customer.style;
     ctx.save();
@@ -1069,14 +1142,22 @@
       });
     }
 
-    // Eyebrows
+    // Eyebrows (furrowed when low patience!)
+    const isImpatient = customer.patienceRatio !== undefined && customer.patienceRatio < 0.28 && !customer.leaving;
     ctx.strokeStyle = st.hair;
-    ctx.lineWidth = 2.2;
+    ctx.lineWidth = 2.4;
     ctx.beginPath();
-    ctx.moveTo(-14, -11);
-    ctx.quadraticCurveTo(-9, -13, -4, -11);
-    ctx.moveTo(4, -11);
-    ctx.quadraticCurveTo(9, -13, 14, -11);
+    if (isImpatient) {
+      ctx.moveTo(-14, -13);
+      ctx.lineTo(-4, -9);
+      ctx.moveTo(4, -9);
+      ctx.lineTo(14, -13);
+    } else {
+      ctx.moveTo(-14, -11);
+      ctx.quadraticCurveTo(-9, -13, -4, -11);
+      ctx.moveTo(4, -11);
+      ctx.quadraticCurveTo(9, -13, 14, -11);
+    }
     ctx.stroke();
 
     // Glasses for grandpa
@@ -1091,7 +1172,7 @@
       ctx.stroke();
     }
 
-    // Mouth (chewing / open excited / smiling)
+    // Mouth (chewing / open excited / grumpy frown / smiling)
     if (customer.eatTimer > 0) {
       const openAmt = 2.5 + Math.abs(eatPhase) * 3.5;
       ctx.fillStyle = '#d94c5b';
@@ -1109,6 +1190,12 @@
       ctx.arc(0, 6, 6.5, 0, Math.PI);
       ctx.closePath();
       ctx.fill();
+      ctx.stroke();
+    } else if (isImpatient) {
+      ctx.strokeStyle = '#8f2920';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(0, 12, 5.5, Math.PI * 1.18, Math.PI * 1.82);
       ctx.stroke();
     } else {
       ctx.strokeStyle = '#7a3b2c';
@@ -1183,6 +1270,53 @@
       ctx.strokeStyle = '#1d699e';
       ctx.lineWidth = 1.6;
       roundRect(ctx, -6, -3.5, 12, 7, 3);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Cute golden VIP crown for dual-order VIP customers!
+    if (customer.isVip) {
+      ctx.save();
+      ctx.translate(0, -32);
+      const cg = ctx.createLinearGradient(-12, -10, 12, 6);
+      cg.addColorStop(0, '#fff494');
+      cg.addColorStop(0.5, '#ffcb2b');
+      cg.addColorStop(1, '#d98c00');
+      ctx.fillStyle = cg;
+      ctx.strokeStyle = '#784400';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-12, 6);
+      ctx.lineTo(-14, -6);
+      ctx.lineTo(-5, 0);
+      ctx.lineTo(0, -10);
+      ctx.lineTo(5, 0);
+      ctx.lineTo(14, -6);
+      ctx.lineTo(12, 6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // Little ruby gem in center
+      ctx.fillStyle = '#ff385c';
+      ctx.beginPath();
+      ctx.arc(0, 2, 2.3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Sweat drop if customer is getting impatient!
+    if (isImpatient) {
+      ctx.save();
+      const dropY = -12 + Math.sin(time * 8) * 2;
+      ctx.fillStyle = '#6be4ff';
+      ctx.strokeStyle = '#1b7a9c';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(22, dropY - 6);
+      ctx.quadraticCurveTo(26, dropY + 1, 22, dropY + 4);
+      ctx.quadraticCurveTo(18, dropY + 1, 22, dropY - 6);
+      ctx.closePath();
       ctx.fill();
       ctx.stroke();
       ctx.restore();
@@ -1637,65 +1771,147 @@
     ctx.restore();
   }
 
-  // Draw customer speech bubble with desired sushi icon & remaining number
-  function drawOrderBubble(ctx, x, y, sushiType, count, tailDirX, tailDirY, popScale = 1) {
+  // Draw customer speech bubble (single OR VIP dual-order capsule) with patience progress ring!
+  function drawOrderBubble(ctx, x, y, items, tailDirX, tailDirY, popScale = 1, patienceRatio = 1, isVip = false, time = 0) {
+    const activeItems = items.filter((it) => it.remaining > 0);
+    if (activeItems.length === 0) return;
+    const isDual = activeItems.length >= 2;
+
     ctx.save();
     ctx.translate(x, y);
-    ctx.scale(popScale, popScale);
+    const warnPulse = patienceRatio < 0.25 ? (1 + Math.sin(time * 14) * 0.05) : 1;
+    ctx.scale(popScale * warnPulse, popScale * warnPulse);
 
-    const r = 24;
-    // Soft drop shadow
-    ctx.fillStyle = 'rgba(46, 25, 10, 0.22)';
-    ctx.beginPath();
-    ctx.arc(0, 3, r + 1, 0, Math.PI * 2);
-    ctx.fill();
+    // Patience color: emerald green -> amber -> crimson red
+    const ringColor = patienceRatio > 0.5
+      ? '#43cf48'
+      : (patienceRatio > 0.25 ? '#f7a51b' : '#f0342e');
 
-    // Speech tail pointing toward customer
-    ctx.fillStyle = '#ffffff';
-    ctx.strokeStyle = '#c4a889';
-    ctx.lineWidth = 2.4;
-    ctx.beginPath();
-    ctx.moveTo(tailDirX * 8 - tailDirY * 7, tailDirY * 8 + tailDirX * 7);
-    ctx.lineTo(tailDirX * (r + 9), tailDirY * (r + 9));
-    ctx.lineTo(tailDirX * 8 + tailDirY * 7, tailDirY * 8 - tailDirX * 7);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
+    if (!isDual) {
+      const it = activeItems[0];
+      const r = 24;
+      // Soft drop shadow
+      ctx.fillStyle = 'rgba(46, 25, 10, 0.24)';
+      ctx.beginPath();
+      ctx.arc(0, 3, r + 2, 0, Math.PI * 2);
+      ctx.fill();
 
-    // Main circular bubble
-    const bg = ctx.createRadialGradient(-6, -8, 4, 0, 0, r);
-    bg.addColorStop(0, '#ffffff');
-    bg.addColorStop(1, '#f4efe7');
-    ctx.fillStyle = bg;
-    ctx.strokeStyle = '#c4a889';
-    ctx.lineWidth = 2.4;
-    ctx.beginPath();
-    ctx.arc(0, 0, r, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
+      // Speech tail
+      ctx.fillStyle = isVip ? '#fff8de' : '#ffffff';
+      ctx.strokeStyle = isVip ? '#d99a1e' : '#c4a889';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(tailDirX * 8 - tailDirY * 7, tailDirY * 8 + tailDirX * 7);
+      ctx.lineTo(tailDirX * (r + 9), tailDirY * (r + 9));
+      ctx.lineTo(tailDirX * 8 + tailDirY * 7, tailDirY * 8 - tailDirX * 7);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
 
-    // Cover inner tail seam cleanly
-    ctx.fillStyle = '#faf7f2';
-    ctx.beginPath();
-    ctx.arc(0, 0, r - 2, 0, Math.PI * 2);
-    ctx.fill();
+      // Main circular bubble
+      const bg = ctx.createRadialGradient(-6, -8, 4, 0, 0, r);
+      bg.addColorStop(0, isVip ? '#fffdf0' : '#ffffff');
+      bg.addColorStop(1, isVip ? '#fae7b4' : '#f4efe7');
+      ctx.fillStyle = bg;
+      ctx.strokeStyle = 'rgba(130, 105, 80, 0.28)';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
 
-    // Sushi icon inside bubble (shifted slightly up-left so count badge never overlaps!)
-    const sp = getSushiSprite(sushiType, 'finished', 96);
-    ctx.drawImage(sp, -20, -21, 35, 35);
+      // Live Patience Arc around the bubble perimeter!
+      ctx.strokeStyle = ringColor;
+      ctx.lineWidth = 3.8;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(0, 0, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0.02, patienceRatio));
+      ctx.stroke();
 
-    // Bold outlined count badge at bottom-right of bubble (matching video!)
-    ctx.font = '900 17px "Fredoka", "Nunito", "Segoe UI", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    const nx = 14;
-    const ny = 13;
-    ctx.lineWidth = 4.5;
-    ctx.strokeStyle = '#472a17';
-    ctx.lineJoin = 'round';
-    ctx.strokeText(String(count), nx, ny);
-    ctx.fillStyle = '#ffffff';
-    ctx.fillText(String(count), nx, ny);
+      // Sushi icon
+      const sp = getSushiSprite(it.type, 'finished', 96);
+      ctx.drawImage(sp, -20, -21, 35, 35);
+
+      // Bold outlined count badge
+      ctx.font = '900 17px "Fredoka", "Nunito", "Segoe UI", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineWidth = 4.5;
+      ctx.strokeStyle = '#472a17';
+      ctx.lineJoin = 'round';
+      ctx.strokeText(String(it.remaining), 14, 13);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(String(it.remaining), 14, 13);
+    } else {
+      // VIP Dual-Order Wide Capsule Bubble!
+      const bw = 84;
+      const bh = 46;
+      const br = 22;
+
+      // Shadow
+      ctx.fillStyle = 'rgba(46, 25, 10, 0.25)';
+      roundRect(ctx, -bw / 2, -bh / 2 + 3, bw, bh, br);
+      ctx.fill();
+
+      // Speech tail
+      ctx.fillStyle = '#fff8de';
+      ctx.strokeStyle = '#d99a1e';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(tailDirX * 16, tailDirY * 8 - 6);
+      ctx.lineTo(tailDirX * (bw / 2 + 8), tailDirY * 18);
+      ctx.lineTo(tailDirX * 16, tailDirY * 8 + 7);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Capsule body
+      const bg = ctx.createLinearGradient(0, -bh / 2, 0, bh / 2);
+      bg.addColorStop(0, '#fffdf2');
+      bg.addColorStop(1, '#fae5ad');
+      ctx.fillStyle = bg;
+      ctx.strokeStyle = '#d99a1e';
+      ctx.lineWidth = 3;
+      roundRect(ctx, -bw / 2, -bh / 2, bw, bh, br);
+      ctx.fill();
+      ctx.stroke();
+
+      // Crisp inner divider line between the 2 sushi orders
+      ctx.strokeStyle = 'rgba(186, 132, 34, 0.35)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(0, -bh / 2 + 7);
+      ctx.lineTo(0, bh / 2 - 11);
+      ctx.stroke();
+
+      // Draw both wanted sushi + counts side by side
+      [-19, 19].forEach((ox, idx) => {
+        const it = activeItems[idx];
+        const sp = getSushiSprite(it.type, 'finished', 96);
+        ctx.drawImage(sp, ox - 16, -20, 30, 30);
+
+        ctx.font = '900 15px "Fredoka", "Nunito", "Segoe UI", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = '#472a17';
+        ctx.lineJoin = 'round';
+        ctx.strokeText(String(it.remaining), ox + 10, 8);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText(String(it.remaining), ox + 10, 8);
+      });
+
+      // Bottom integrated patience bar inside VIP capsule!
+      const barW = bw - 24;
+      const barX = -barW / 2;
+      const barY = bh / 2 - 7;
+      ctx.fillStyle = 'rgba(110, 74, 24, 0.25)';
+      roundRect(ctx, barX, barY, barW, 4.5, 2.2);
+      ctx.fill();
+      ctx.fillStyle = ringColor;
+      roundRect(ctx, barX, barY, Math.max(4, barW * patienceRatio), 4.5, 2.2);
+      ctx.fill();
+    }
 
     ctx.restore();
   }
@@ -1706,6 +1922,7 @@
     CUSTOMER_STYLES,
     roundRect,
     getSushiSprite,
+    drawMysteryCloche,
     drawCustomer,
     drawKitchenAndChef,
     drawSakuraPlant,
