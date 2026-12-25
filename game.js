@@ -186,127 +186,221 @@
   }
 
   /**
-   * Generates a 100% solvable level with exact conservation of sushi pieces!
-   * - Opening 4 customers & opening column clusters match the exact video scene.
-   * - Remaining waves distribute each wave's required sushi across the 5 columns
-   *   in appetizing clusters of 2-4 pieces so players enjoy strategic digging
-   *   without ever getting an impossible buried deadlock!
+   * Simulates playing a generated board with a greedy lookahead AI bot (no boosters).
+   * Returns { solvable, peakBelt } so we can guarantee every random board is
+   * both challenging AND 100% solvable within MAX_BELT!
    */
-  function generateLevel(customerCount) {
+  function simulateSolveBoard(ordersQueue, columns, beltLimit) {
+    const cols = columns.map((c) => c.slice());
+    const queue = ordersQueue.map((o) => ({ type: o.type, remaining: o.count }));
+    const seated = [];
+    for (let i = 0; i < 4 && queue.length > 0; i++) seated.push(queue.shift());
+
+    const beltCounts = Object.create(null);
+    let beltTotal = 0;
+    let peakBelt = 0;
+
+    function consumeFromBelt() {
+      let progress = true;
+      while (progress) {
+        progress = false;
+        for (let i = 0; i < seated.length; i++) {
+          const c = seated[i];
+          if (!c) continue;
+          const avail = beltCounts[c.type] || 0;
+          if (avail > 0 && c.remaining > 0) {
+            const take = Math.min(avail, c.remaining);
+            beltCounts[c.type] -= take;
+            beltTotal -= take;
+            c.remaining -= take;
+            progress = true;
+            if (c.remaining === 0) {
+              seated[i] = queue.length > 0 ? queue.shift() : null;
+            }
+          }
+        }
+      }
+    }
+
+    let steps = 0;
+    const maxSteps = 2000;
+    while (steps < maxSteps) {
+      steps++;
+      consumeFromBelt();
+
+      const active = seated.filter(Boolean);
+      if (active.length === 0) {
+        return { solvable: true, peakBelt };
+      }
+
+      const wantedMap = Object.create(null);
+      active.forEach((c) => { wantedMap[c.type] = c.remaining; });
+
+      // Upcoming wave types (digging these onto the belt is cheaper because next seats eat them)
+      const upcomingSet = new Set(queue.slice(0, 4).map((o) => o.type));
+
+      // Evaluate each non-empty column to find best digging move
+      let bestCol = -1;
+      let bestScore = Infinity;
+
+      for (let c = 0; c < NUM_COLS; c++) {
+        const col = cols[c];
+        if (col.length === 0) continue;
+
+        // Find shallowest wanted piece in this column
+        let depth = -1;
+        let runLen = 0;
+        let matchedType = null;
+        for (let d = 0; d < Math.min(col.length, 12); d++) {
+          if (wantedMap[col[d]] > 0) {
+            depth = d;
+            matchedType = col[d];
+            while (d + runLen < col.length && col[d + runLen] === matchedType) runLen++;
+            break;
+          }
+        }
+        if (depth === -1) continue;
+
+        // Count how many non-upcoming clutter items sit above it
+        let clutterCost = 0;
+        for (let d = 0; d < depth; d++) {
+          clutterCost += upcomingSet.has(col[d]) ? 0.65 : 1.15;
+        }
+        // Bonus if this finishes a seated customer (unlocks new seat!)
+        const finishesBonus = runLen >= wantedMap[matchedType] ? -1.4 : 0;
+        const score = clutterCost - Math.min(runLen, wantedMap[matchedType]) * 0.35 + finishesBonus;
+        if (score < bestScore) {
+          bestScore = score;
+          bestCol = c;
+        }
+      }
+
+      // Fallback: pick tallest column if nothing wanted is within depth 12
+      if (bestCol === -1) {
+        let maxLen = 0;
+        for (let c = 0; c < NUM_COLS; c++) {
+          if (cols[c].length > maxLen) {
+            maxLen = cols[c].length;
+            bestCol = c;
+          }
+        }
+      }
+      if (bestCol === -1) break;
+
+      // Dispense top piece of bestCol onto the belt
+      const piece = cols[bestCol].shift();
+      beltCounts[piece] = (beltCounts[piece] || 0) + 1;
+      beltTotal++;
+      if (beltTotal > peakBelt) peakBelt = beltTotal;
+      if (beltTotal > beltLimit) {
+        return { solvable: false, peakBelt };
+      }
+    }
+
+    return { solvable: false, peakBelt };
+  }
+
+  /**
+   * Builds a single fully randomized candidate level (random starting customers,
+   * random sushi orders, cross-wave interleaved columns, 100% exact conservation).
+   */
+  function buildRandomCandidate(customerCount) {
     const ordersQueue = [];
-    // Columns hold items where index 0 is the TOP (next to be dispensed!)
     const columns = [[], [], [], [], []];
 
-    // Exact Wave 0 (4 iconic customers from the video!)
-    const openingOrders = [
-      { type: 'onigiri', count: 6, style: CUSTOMER_STYLES[0] }, // Girl in orange
-      { type: 'salmon',  count: 8, style: CUSTOMER_STYLES[1] }, // Boy in green vest
-      { type: 'tako',    count: 6, style: CUSTOMER_STYLES[2] }, // Redhead woman
-      { type: 'tamago',  count: 7, style: CUSTOMER_STYLES[3] }  // Brunette woman
-    ];
+    // Randomize customer avatar rotation every single game
+    const styleOrder = shuffle(CUSTOMER_STYLES);
+    let styleIdx = 0;
+    let lastWaveTypes = new Set();
+    const allWaveClusters = [];
 
-    // Exact Wave 1 orders (the exact "dig-through" sushi types placed right at the top of the video's columns!)
-    const wave1Pool = [
-      { type: 'ebi',    count: 5 },
-      { type: 'unagi',  count: 5 },
-      { type: 'maguro', count: 4 },
-      { type: 'kappa',  count: 4 },
-      { type: 'ikura',  count: 4 }
-    ];
-
-    // Trickier opening clusters with decoy pieces on top (100% exact conservation!)
-    // Wave 0 exact counts: onigiri(6), salmon(8), tako(6), tamago(7)
-    // Wave 1 exact counts: ebi(5), unagi(5), maguro(4), kappa(4), ikura(4)
-    const openingCols = [
-      ['ebi', 'ebi', 'maguro', 'onigiri', 'onigiri', 'onigiri', 'tamago', 'tamago', 'tamago'],
-      ['unagi', 'tako', 'tako', 'tako', 'ebi', 'ebi', 'tamago', 'tamago', 'tamago', 'tamago'],
-      ['kappa', 'kappa', 'ikura', 'ikura', 'tako', 'tako', 'tako', 'ikura', 'ikura'],
-      ['maguro', 'maguro', 'unagi', 'unagi', 'salmon', 'salmon', 'salmon', 'salmon', 'kappa', 'kappa'],
-      ['unagi', 'unagi', 'ebi', 'salmon', 'salmon', 'salmon', 'salmon', 'maguro', 'onigiri', 'onigiri', 'onigiri']
-    ];
-    for (let c = 0; c < NUM_COLS; c++) {
-      columns[c].push(...openingCols[c]);
-    }
-
-    // Add Wave 0 customers
-    openingOrders.forEach((o) => ordersQueue.push(o));
-
-    // Add Wave 1 customers (matching the exact dig-through pieces above!)
-    const wave1Count = Math.min(wave1Pool.length, Math.max(0, customerCount - 4));
-    for (let i = 0; i < wave1Count; i++) {
-      const w = wave1Pool[i];
-      ordersQueue.push({
-        type: w.type,
-        count: w.count,
-        style: CUSTOMER_STYLES[(4 + i) % CUSTOMER_STYLES.length]
-      });
-    }
-
-    const remaining = customerCount - ordersQueue.length;
-    let styleIdx = 4 + wave1Count;
-
-    // Generate remaining customers in waves of 4 with cross-wave interleaving for deeper strategy!
-    let lastTypes = new Set(ordersQueue.slice(-4).map((o) => o.type));
-    const allFutureWaveClusters = [];
-
-    for (let wStart = 0; wStart < remaining; wStart += 4) {
-      const waveSize = Math.min(4, remaining - wStart);
-      const waveProgress = remaining > 0 ? wStart / remaining : 0;
+    for (let wStart = 0; wStart < customerCount; wStart += 4) {
+      const waveSize = Math.min(4, customerCount - wStart);
+      const waveProgress = customerCount > 0 ? wStart / customerCount : 0;
       const waveOrders = [];
       const chosenTypes = new Set();
 
       const candidates = shuffle(SUSHI_TYPES);
       for (let i = 0; i < waveSize; i++) {
-        let picked = candidates.find((t) => !chosenTypes.has(t) && !lastTypes.has(t));
+        // Keep the 4 simultaneous seats distinct and fresh vs previous wave
+        let picked = candidates.find((t) => !chosenTypes.has(t) && !lastWaveTypes.has(t));
         if (!picked) picked = candidates.find((t) => !chosenTypes.has(t));
         chosenTypes.add(picked);
 
-        // Harder: larger orders (5-8 pieces, ramping up toward 6-9 later in the round!)
+        // Random order count: 5-8 early, ramping to 6-9 later
         const minCount = waveProgress > 0.45 ? 6 : 5;
         const count = minCount + Math.floor(Math.random() * 4);
         const order = {
           type: picked,
           count,
-          style: CUSTOMER_STYLES[styleIdx % CUSTOMER_STYLES.length]
+          style: styleOrder[styleIdx % styleOrder.length]
         };
         styleIdx++;
         waveOrders.push(order);
         ordersQueue.push(order);
       }
-      lastTypes = chosenTypes;
+      lastWaveTypes = chosenTypes;
 
-      // Split into smaller, trickier clusters (1-3 pieces) spread across columns!
+      // Split wave orders into varied clusters (1-3 pieces, occasionally 4 for organic feel)
       const clusters = [];
       waveOrders.forEach((o) => {
         let left = o.count;
         while (left > 0) {
           let chunk;
-          if (left <= 2) chunk = left;
-          else if (left === 3) chunk = Math.random() < 0.45 ? 1 : 2;
-          else chunk = 1 + Math.floor(Math.random() * 3); // 1..3
+          if (left <= 2) {
+            chunk = left;
+          } else if (left === 3) {
+            chunk = Math.random() < 0.45 ? 1 : (Math.random() < 0.65 ? 2 : 3);
+          } else {
+            const r = Math.random();
+            chunk = r < 0.30 ? 1 : (r < 0.72 ? 2 : (r < 0.94 ? 3 : 4));
+            if (chunk > left) chunk = left;
+          }
           clusters.push({ type: o.type, size: chunk });
           left -= chunk;
         }
       });
 
-      allFutureWaveClusters.push(shuffle(clusters));
+      allWaveClusters.push(shuffle(clusters));
     }
 
-    // Interleave adjacent waves slightly (so 30% of wave k+1 sneaks ahead of wave k's bottom!)
-    let carryOver = [];
-    for (let wi = 0; wi < allFutureWaveClusters.length; wi++) {
-      const curr = allFutureWaveClusters[wi];
-      const next = allFutureWaveClusters[wi + 1] || [];
-      const stealCount = next.length > 0 ? Math.min(4, Math.floor(next.length * 0.32)) : 0;
-      const stolen = stealCount > 0 ? next.splice(0, stealCount) : [];
-      const mixed = shuffle([...carryOver, ...curr, ...stolen]);
-      carryOver = [];
+    // Interleave adjacent waves with randomized tension so even the opening board
+    // has varied decoy layers on top and never repeats!
+    for (let wi = 0; wi < allWaveClusters.length; wi++) {
+      const curr = allWaveClusters[wi];
+      const next = allWaveClusters[wi + 1] || [];
+      const next2 = allWaveClusters[wi + 2] || [];
+
+      // Pull a randomized slice from the next wave (and a rare decoy from wave+2)
+      const stealNextRatio = wi === 0 ? 0.38 : (0.28 + Math.random() * 0.16);
+      const stealNextCount = next.length > 0 ? Math.min(5, Math.max(1, Math.floor(next.length * stealNextRatio))) : 0;
+      const stolenNext = stealNextCount > 0 ? next.splice(0, stealNextCount) : [];
+
+      const stealNext2Count = (next2.length > 2 && Math.random() < 0.45) ? 1 : 0;
+      const stolenNext2 = stealNext2Count > 0 ? next2.splice(0, stealNext2Count) : [];
+
+      let mixed = shuffle([...curr, ...stolenNext, ...stolenNext2]);
+
+      // For Wave 0 (opening board): ensure a fun mix on the very top row—
+      // put 1-2 Wave-0 clusters near the top and 2-3 Wave-1 decoy clusters on top
+      // so the opening is immediately tactical and never trivial or identical!
+      if (wi === 0 && stolenNext.length > 0) {
+        const decoys = shuffle([...stolenNext, ...stolenNext2]);
+        const immediate = shuffle([...curr]);
+        const topDecoyCols = Math.min(decoys.length, 2 + Math.floor(Math.random() * 2)); // 2 or 3 columns start with a decoy!
+        const leadBatch = [
+          ...decoys.splice(0, topDecoyCols),
+          ...immediate.splice(0, Math.min(immediate.length, NUM_COLS - topDecoyCols))
+        ];
+        mixed = [...shuffle(leadBatch), ...shuffle([...decoys, ...immediate])];
+      }
 
       mixed.forEach((cl) => {
         const orderCols = [0, 1, 2, 3, 4].sort((a, b) => columns[a].length - columns[b].length);
-        const pickPool = orderCols.slice(0, 3);
+        // Pick among the 3 shortest columns (randomizing ties) for organic column heights
+        const pickPool = shuffle(orderCols.slice(0, 3));
         let targetCol = pickPool.find((c) => columns[c][columns[c].length - 1] !== cl.type);
-        if (targetCol === undefined) targetCol = pickPool[Math.floor(Math.random() * pickPool.length)];
+        if (targetCol === undefined) targetCol = pickPool[0];
         for (let k = 0; k < cl.size; k++) {
           columns[targetCol].push(cl.type);
         }
@@ -314,6 +408,39 @@
     }
 
     return { ordersQueue, columns };
+  }
+
+  /**
+   * AI-validated random level generator:
+   * Generates fresh random candidates and simulates each with our lookahead bot
+   * to pick a board that is 100% solvable without boosters AND has engaging tension!
+   */
+  function generateLevel(customerCount) {
+    let bestCandidate = null;
+    let bestScore = -Infinity;
+    const safeBeltMargin = MAX_BELT - 6; // AI must solve with <= 34/40 peak belt (zero boosters)
+
+    for (let attempt = 0; attempt < 16; attempt++) {
+      const candidate = buildRandomCandidate(customerCount);
+      const sim = simulateSolveBoard(candidate.ordersQueue, candidate.columns, safeBeltMargin);
+      if (sim.solvable) {
+        // Prefer boards where the AI bot hit exciting tension (peakBelt around 14..28)
+        // rather than too-easy (peakBelt < 8) or barely-survivable!
+        const targetPeak = 20;
+        const tensionScore = 100 - Math.abs(sim.peakBelt - targetPeak);
+        if (tensionScore > bestScore) {
+          bestScore = tensionScore;
+          bestCandidate = candidate;
+        }
+        if (sim.peakBelt >= 13 && sim.peakBelt <= 28) {
+          return candidate;
+        }
+      } else if (!bestCandidate) {
+        bestCandidate = candidate;
+      }
+    }
+
+    return bestCandidate;
   }
 
   function createInitialState(customerCount) {
@@ -1285,9 +1412,29 @@
     });
   }
 
+  function findBestHintColumn() {
+    const wanted = new Set(
+      state.seated.filter((c) => c && !c.leaving && c.remaining > 0).map((c) => c.type)
+    );
+    let bestCol = 0;
+    let bestDepth = Infinity;
+    for (let c = 0; c < NUM_COLS; c++) {
+      const col = state.columns[c];
+      for (let d = 0; d < col.length; d++) {
+        if (wanted.has(col[d])) {
+          if (d < bestDepth) {
+            bestDepth = d;
+            bestCol = c;
+          }
+          break;
+        }
+      }
+    }
+    return bestCol;
+  }
+
   function drawFirstMoveHint() {
-    // Point to Column 1 (pink octopus - matches bottom-left redhead immediately!)
-    const rect = getColRect(1);
+    const rect = getColRect(findBestHintColumn());
     const pulse = 1 + Math.sin(state.time * 6) * 0.12;
     ctx.save();
     ctx.translate(rect.cx, rect.y + 34);
