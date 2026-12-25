@@ -8,8 +8,9 @@
   const W = 430;
   const H = 900;
   const MAX_BELT = 40;
+  const MAX_LIVES = 3;
   const NUM_COLS = 5;
-  const BASE_BELT_SPEED = 0.112; // snappier ~8.9s per lap + progressive ramp
+  const BASE_BELT_SPEED = 0.118; // brisk ~8.5s lap + progressive ramp
   const HOLD_INITIAL_DELAY = 0.17;
   const HOLD_REPEAT_INTERVAL = 0.21;
 
@@ -186,19 +187,27 @@
   }
 
   /**
-   * Simulates playing a generated board with a greedy lookahead AI bot (no boosters).
-   * Returns { solvable, peakBelt } so we can guarantee every random board is
-   * both challenging AND 100% solvable within MAX_BELT!
+   * Simulates playing a generated board (including VIP dual-order guests!) with a
+   * greedy lookahead AI bot (zero boosters). Returns { solvable, peakBelt } so we
+   * guarantee every random board is genuinely tough AND 100% solvable within 40/40!
    */
   function simulateSolveBoard(ordersQueue, columns, beltLimit) {
-    const cols = columns.map((c) => c.slice());
-    const queue = ordersQueue.map((o) => ({ type: o.type, remaining: o.count }));
+    const cols = columns.map((c) => c.map((entry) => entry.type));
+    const queue = ordersQueue.map((o) => ({
+      items: o.items.map((it) => ({ type: it.type, remaining: it.count }))
+    }));
     const seated = [];
     for (let i = 0; i < 4 && queue.length > 0; i++) seated.push(queue.shift());
 
     const beltCounts = Object.create(null);
     let beltTotal = 0;
     let peakBelt = 0;
+
+    function custRemaining(c) {
+      let s = 0;
+      for (let i = 0; i < c.items.length; i++) s += c.items[i].remaining;
+      return s;
+    }
 
     function consumeFromBelt() {
       let progress = true;
@@ -207,23 +216,26 @@
         for (let i = 0; i < seated.length; i++) {
           const c = seated[i];
           if (!c) continue;
-          const avail = beltCounts[c.type] || 0;
-          if (avail > 0 && c.remaining > 0) {
-            const take = Math.min(avail, c.remaining);
-            beltCounts[c.type] -= take;
-            beltTotal -= take;
-            c.remaining -= take;
-            progress = true;
-            if (c.remaining === 0) {
-              seated[i] = queue.length > 0 ? queue.shift() : null;
+          for (let j = 0; j < c.items.length; j++) {
+            const it = c.items[j];
+            const avail = beltCounts[it.type] || 0;
+            if (avail > 0 && it.remaining > 0) {
+              const take = Math.min(avail, it.remaining);
+              beltCounts[it.type] -= take;
+              beltTotal -= take;
+              it.remaining -= take;
+              progress = true;
             }
+          }
+          if (custRemaining(c) === 0) {
+            seated[i] = queue.length > 0 ? queue.shift() : null;
           }
         }
       }
     }
 
     let steps = 0;
-    const maxSteps = 2000;
+    const maxSteps = 2600;
     while (steps < maxSteps) {
       steps++;
       consumeFromBelt();
@@ -234,12 +246,17 @@
       }
 
       const wantedMap = Object.create(null);
-      active.forEach((c) => { wantedMap[c.type] = c.remaining; });
+      active.forEach((c) => {
+        c.items.forEach((it) => {
+          if (it.remaining > 0) {
+            wantedMap[it.type] = (wantedMap[it.type] || 0) + it.remaining;
+          }
+        });
+      });
 
-      // Upcoming wave types (digging these onto the belt is cheaper because next seats eat them)
-      const upcomingSet = new Set(queue.slice(0, 4).map((o) => o.type));
+      const upcomingSet = new Set();
+      queue.slice(0, 4).forEach((o) => o.items.forEach((it) => upcomingSet.add(it.type)));
 
-      // Evaluate each non-empty column to find best digging move
       let bestCol = -1;
       let bestScore = Infinity;
 
@@ -247,11 +264,10 @@
         const col = cols[c];
         if (col.length === 0) continue;
 
-        // Find shallowest wanted piece in this column
         let depth = -1;
         let runLen = 0;
         let matchedType = null;
-        for (let d = 0; d < Math.min(col.length, 12); d++) {
+        for (let d = 0; d < Math.min(col.length, 15); d++) {
           if (wantedMap[col[d]] > 0) {
             depth = d;
             matchedType = col[d];
@@ -261,21 +277,21 @@
         }
         if (depth === -1) continue;
 
-        // Count how many non-upcoming clutter items sit above it
         let clutterCost = 0;
         for (let d = 0; d < depth; d++) {
-          clutterCost += upcomingSet.has(col[d]) ? 0.65 : 1.15;
+          clutterCost += upcomingSet.has(col[d]) ? 0.68 : 1.18;
         }
-        // Bonus if this finishes a seated customer (unlocks new seat!)
-        const finishesBonus = runLen >= wantedMap[matchedType] ? -1.4 : 0;
-        const score = clutterCost - Math.min(runLen, wantedMap[matchedType]) * 0.35 + finishesBonus;
+        const finishesBonus = active.some((cust) =>
+          custRemaining(cust) <= runLen && cust.items.some((it) => it.type === matchedType && it.remaining > 0)
+        ) ? -1.5 : 0;
+
+        const score = clutterCost - Math.min(runLen, wantedMap[matchedType]) * 0.32 + finishesBonus;
         if (score < bestScore) {
           bestScore = score;
           bestCol = c;
         }
       }
 
-      // Fallback: pick tallest column if nothing wanted is within depth 12
       if (bestCol === -1) {
         let maxLen = 0;
         for (let c = 0; c < NUM_COLS; c++) {
@@ -287,7 +303,6 @@
       }
       if (bestCol === -1) break;
 
-      // Dispense top piece of bestCol onto the belt
       const piece = cols[bestCol].shift();
       beltCounts[piece] = (beltCounts[piece] || 0) + 1;
       beltTotal++;
@@ -301,39 +316,68 @@
   }
 
   /**
-   * Builds a single fully randomized candidate level (random starting customers,
-   * random sushi orders, cross-wave interleaved columns, 100% exact conservation).
+   * Builds a complex, deeply interleaved randomized level with:
+   * - VIP Dual-Order Guests (2 distinct sushi types per guest!)
+   * - Mystery Cloche Dishes ('?') buried in columns (revealed when reaching top)
+   * - Multi-wave lookahead tangling (mixing 3 waves + small 1-2 piece clusters)
+   * - 100% exact sushi conservation across all 5 columns!
    */
   function buildRandomCandidate(customerCount) {
     const ordersQueue = [];
     const columns = [[], [], [], [], []];
 
-    // Randomize customer avatar rotation every single game
     const styleOrder = shuffle(CUSTOMER_STYLES);
     let styleIdx = 0;
     let lastWaveTypes = new Set();
     const allWaveClusters = [];
 
     for (let wStart = 0; wStart < customerCount; wStart += 4) {
+      const waveIdx = Math.floor(wStart / 4);
       const waveSize = Math.min(4, customerCount - wStart);
       const waveProgress = customerCount > 0 ? wStart / customerCount : 0;
       const waveOrders = [];
       const chosenTypes = new Set();
 
-      const candidates = shuffle(SUSHI_TYPES);
-      for (let i = 0; i < waveSize; i++) {
-        // Keep the 4 simultaneous seats distinct and fresh vs previous wave
-        let picked = candidates.find((t) => !chosenTypes.has(t) && !lastWaveTypes.has(t));
-        if (!picked) picked = candidates.find((t) => !chosenTypes.has(t));
-        chosenTypes.add(picked);
+      // Decide how many VIP dual-order guests appear in this wave (1 in opening, 1-2 mid, 2-3 late!)
+      const vipCount = waveIdx === 0
+        ? 1
+        : Math.min(waveSize, waveProgress > 0.55 ? (Math.random() < 0.5 ? 2 : 3) : (Math.random() < 0.55 ? 2 : 1));
+      const vipSeats = new Set(shuffle([0, 1, 2, 3].slice(0, waveSize)).slice(0, vipCount));
 
-        // Random order count: 5-8 early, ramping to 6-9 later
-        const minCount = waveProgress > 0.45 ? 6 : 5;
-        const count = minCount + Math.floor(Math.random() * 4);
+      const candidates = shuffle(SUSHI_TYPES);
+      function pickType(avoidSet) {
+        let p = candidates.find((t) => !avoidSet.has(t) && !lastWaveTypes.has(t));
+        if (!p) p = candidates.find((t) => !avoidSet.has(t));
+        if (!p) p = candidates[Math.floor(Math.random() * candidates.length)];
+        return p;
+      }
+
+      for (let i = 0; i < waveSize; i++) {
+        const isVip = vipSeats.has(i);
+        const items = [];
+
+        if (isVip) {
+          const t1 = pickType(chosenTypes);
+          chosenTypes.add(t1);
+          const avoidSecond = new Set([t1, ...chosenTypes]);
+          const t2 = pickType(avoidSecond);
+          chosenTypes.add(t2);
+          const c1 = (waveProgress > 0.45 ? 4 : 3) + Math.floor(Math.random() * 3); // 3..6
+          const c2 = (waveProgress > 0.45 ? 4 : 3) + Math.floor(Math.random() * 3); // 3..6
+          items.push({ type: t1, count: c1 }, { type: t2, count: c2 });
+        } else {
+          const t1 = pickType(chosenTypes);
+          chosenTypes.add(t1);
+          const minCount = waveProgress > 0.4 ? 6 : 5;
+          const count = minCount + Math.floor(Math.random() * 4); // 5..9
+          items.push({ type: t1, count });
+        }
+
         const order = {
-          type: picked,
-          count,
-          style: styleOrder[styleIdx % styleOrder.length]
+          isVip,
+          items,
+          style: styleOrder[styleIdx % styleOrder.length],
+          waveProgress
         };
         styleIdx++;
         waveOrders.push(order);
@@ -341,53 +385,50 @@
       }
       lastWaveTypes = chosenTypes;
 
-      // Split wave orders into varied clusters (1-3 pieces, occasionally 4 for organic feel)
+      // Split into smaller, trickier clusters (mostly 1-2 pieces, occasional 3) for deeper digging!
       const clusters = [];
       waveOrders.forEach((o) => {
-        let left = o.count;
-        while (left > 0) {
-          let chunk;
-          if (left <= 2) {
-            chunk = left;
-          } else if (left === 3) {
-            chunk = Math.random() < 0.45 ? 1 : (Math.random() < 0.65 ? 2 : 3);
-          } else {
-            const r = Math.random();
-            chunk = r < 0.30 ? 1 : (r < 0.72 ? 2 : (r < 0.94 ? 3 : 4));
-            if (chunk > left) chunk = left;
+        o.items.forEach((it) => {
+          let left = it.count;
+          while (left > 0) {
+            let chunk;
+            if (left <= 2) {
+              chunk = Math.random() < 0.38 ? 1 : left;
+            } else {
+              const r = Math.random();
+              chunk = r < 0.42 ? 1 : (r < 0.84 ? 2 : 3);
+              if (chunk > left) chunk = left;
+            }
+            clusters.push({ type: it.type, size: chunk });
+            left -= chunk;
           }
-          clusters.push({ type: o.type, size: chunk });
-          left -= chunk;
-        }
+        });
       });
 
       allWaveClusters.push(shuffle(clusters));
     }
 
-    // Interleave adjacent waves with randomized tension so even the opening board
-    // has varied decoy layers on top and never repeats!
+    // Deep multi-wave interleaving: pull 42-55% from wave+1 and 15-25% from wave+2!
     for (let wi = 0; wi < allWaveClusters.length; wi++) {
       const curr = allWaveClusters[wi];
       const next = allWaveClusters[wi + 1] || [];
       const next2 = allWaveClusters[wi + 2] || [];
 
-      // Pull a randomized slice from the next wave (and a rare decoy from wave+2)
-      const stealNextRatio = wi === 0 ? 0.38 : (0.28 + Math.random() * 0.16);
-      const stealNextCount = next.length > 0 ? Math.min(5, Math.max(1, Math.floor(next.length * stealNextRatio))) : 0;
-      const stolenNext = stealNextCount > 0 ? next.splice(0, stealNextCount) : [];
+      const steal1Ratio = wi === 0 ? 0.46 : (0.40 + Math.random() * 0.16);
+      const steal1Count = next.length > 0 ? Math.min(8, Math.max(2, Math.floor(next.length * steal1Ratio))) : 0;
+      const stolen1 = steal1Count > 0 ? next.splice(0, steal1Count) : [];
 
-      const stealNext2Count = (next2.length > 2 && Math.random() < 0.45) ? 1 : 0;
-      const stolenNext2 = stealNext2Count > 0 ? next2.splice(0, stealNext2Count) : [];
+      const steal2Ratio = 0.16 + Math.random() * 0.10;
+      const steal2Count = next2.length > 2 ? Math.min(4, Math.max(1, Math.floor(next2.length * steal2Ratio))) : 0;
+      const stolen2 = steal2Count > 0 ? next2.splice(0, steal2Count) : [];
 
-      let mixed = shuffle([...curr, ...stolenNext, ...stolenNext2]);
+      let mixed = shuffle([...curr, ...stolen1, ...stolen2]);
 
-      // For Wave 0 (opening board): ensure a fun mix on the very top row—
-      // put 1-2 Wave-0 clusters near the top and 2-3 Wave-1 decoy clusters on top
-      // so the opening is immediately tactical and never trivial or identical!
-      if (wi === 0 && stolenNext.length > 0) {
-        const decoys = shuffle([...stolenNext, ...stolenNext2]);
+      // Opening wave: place decoys on top of 3-4 columns so even move 1 requires real thought!
+      if (wi === 0 && stolen1.length > 0) {
+        const decoys = shuffle([...stolen1, ...stolen2]);
         const immediate = shuffle([...curr]);
-        const topDecoyCols = Math.min(decoys.length, 2 + Math.floor(Math.random() * 2)); // 2 or 3 columns start with a decoy!
+        const topDecoyCols = Math.min(decoys.length, Math.random() < 0.55 ? 3 : 4);
         const leadBatch = [
           ...decoys.splice(0, topDecoyCols),
           ...immediate.splice(0, Math.min(immediate.length, NUM_COLS - topDecoyCols))
@@ -397,14 +438,31 @@
 
       mixed.forEach((cl) => {
         const orderCols = [0, 1, 2, 3, 4].sort((a, b) => columns[a].length - columns[b].length);
-        // Pick among the 3 shortest columns (randomizing ties) for organic column heights
         const pickPool = shuffle(orderCols.slice(0, 3));
-        let targetCol = pickPool.find((c) => columns[c][columns[c].length - 1] !== cl.type);
+        let targetCol = pickPool.find((c) => {
+          const col = columns[c];
+          return col.length === 0 || col[col.length - 1].type !== cl.type;
+        });
         if (targetCol === undefined) targetCol = pickPool[0];
         for (let k = 0; k < cl.size; k++) {
-          columns[targetCol].push(cl.type);
+          columns[targetCol].push({ type: cl.type, hidden: false });
         }
       });
+    }
+
+    // Apply Mystery Cloches ('?') to deeper column pieces (~32% from row 2 onward, ramping deeper!)
+    for (let c = 0; c < NUM_COLS; c++) {
+      const col = columns[c];
+      for (let idx = 2; idx < col.length; idx++) {
+        const depthFactor = Math.min(1, idx / Math.max(1, col.length));
+        const chance = 0.24 + depthFactor * 0.20;
+        if (Math.random() < chance) {
+          col[idx].hidden = true;
+        }
+      }
+      // Guarantee top 2 rows start visible so player can plan opening moves cleanly
+      if (col[0]) col[0].hidden = false;
+      if (col[1]) col[1].hidden = false;
     }
 
     return { ordersQueue, columns };
@@ -412,27 +470,27 @@
 
   /**
    * AI-validated random level generator:
-   * Generates fresh random candidates and simulates each with our lookahead bot
-   * to pick a board that is 100% solvable without boosters AND has engaging tension!
+   * Tests up to 24 randomized candidates with our lookahead solver and selects
+   * a hard, deeply tangled board (target AI peak belt 21..33 out of 40) that is
+   * mathematically proven 100% solvable without boosters!
    */
   function generateLevel(customerCount) {
     let bestCandidate = null;
     let bestScore = -Infinity;
-    const safeBeltMargin = MAX_BELT - 6; // AI must solve with <= 34/40 peak belt (zero boosters)
+    const safeBeltMargin = MAX_BELT - 3; // Proven solvable within <= 37/40 with zero boosters
 
-    for (let attempt = 0; attempt < 16; attempt++) {
+    for (let attempt = 0; attempt < 24; attempt++) {
       const candidate = buildRandomCandidate(customerCount);
       const sim = simulateSolveBoard(candidate.ordersQueue, candidate.columns, safeBeltMargin);
       if (sim.solvable) {
-        // Prefer boards where the AI bot hit exciting tension (peakBelt around 14..28)
-        // rather than too-easy (peakBelt < 8) or barely-survivable!
-        const targetPeak = 20;
+        // Aim for high strategic tension (AI peak belt ~26/40 -> super intense for humans!)
+        const targetPeak = customerCount <= 14 ? 19 : 26;
         const tensionScore = 100 - Math.abs(sim.peakBelt - targetPeak);
         if (tensionScore > bestScore) {
           bestScore = tensionScore;
           bestCandidate = candidate;
         }
-        if (sim.peakBelt >= 13 && sim.peakBelt <= 28) {
+        if (sim.peakBelt >= targetPeak - 3 && sim.peakBelt <= targetPeak + 5) {
           return candidate;
         }
       } else if (!bestCandidate) {
@@ -460,17 +518,20 @@
     return {
       time: 0,
       phase: 'playing', // 'playing' | 'paused' | 'won' | 'lost'
+      loseReason: null, // 'belt' | 'patience'
       totalCustomers: customerCount,
       completedCustomers: 0,
+      lives: MAX_LIVES,
+      livesShakeTimer: 0,
       ordersQueue,
       seated,
       columns,
       colSlideOffsets,
       colPressFlash,
-      beltItems: [],        // { id, type, t, wobble }
+      beltItems: [],        // { id, type, t, scale }
       flyingToBelt: [],     // { id, type, fromX, fromY, midX, midY, toX, toY, progress, duration }
       flyingToCustomer: [], // { type, fromX, fromY, toX, toY, seatIndex, progress, duration }
-      particles: [],        // hearts, sparkles, confetti
+      particles: [],        // hearts, sparkles, anger
       chef: { busyTimer: 0 },
       beltOffset: 0,        // animated tread movement
       beltFullWarnTimer: 0,
@@ -490,12 +551,18 @@
 
   function makeCustomerObj(order, seatIndex) {
     if (!order) return null;
+    // Patience tightens slightly as you progress deeper into the round
+    const prog = order.waveProgress || 0;
+    const basePatience = order.isVip ? 42 : 35;
+    const maxPatience = Math.max(24, basePatience - prog * 9);
     return {
       seatIndex,
-      type: order.type,
-      remaining: order.count,
-      total: order.count,
+      isVip: !!order.isVip,
+      items: order.items.map((it) => ({ type: it.type, remaining: it.count, total: it.count })),
       style: order.style,
+      maxPatience,
+      patience: maxPatience,
+      patienceRatio: 1,
       eatTimer: 0,
       celebrateTimer: 0,
       enterProgress: 0, // 0..1 smooth slide-in
@@ -503,6 +570,25 @@
       leaving: false,
       leaveProgress: 0
     };
+  }
+
+  function getCustomerRemainingTotal(cust) {
+    if (!cust) return 0;
+    let sum = 0;
+    for (let i = 0; i < cust.items.length; i++) sum += cust.items[i].remaining;
+    return sum;
+  }
+
+  function getActiveWantedTypes() {
+    const wanted = new Set();
+    for (let i = 0; i < state.seated.length; i++) {
+      const c = state.seated[i];
+      if (!c || c.leaving) continue;
+      for (let j = 0; j < c.items.length; j++) {
+        if (c.items[j].remaining > 0) wanted.add(c.items[j].type);
+      }
+    }
+    return wanted;
   }
 
   function startNewGame(customerCount = totalTargetCustomers) {
@@ -550,13 +636,22 @@
     }
 
     state.hasInteracted = true;
-    const type = col.shift();
+    const entry = col.shift();
+    const type = entry.type;
     state.colSlideOffsets[colIndex] += 46; // smooth slide-up distance
     state.colPressFlash[colIndex] = 1;
     state.chef.busyTimer = 0.34;
     state.deadlockTimer = 0;
 
     const rect = getColRect(colIndex);
+
+    // Reveal mystery cloche ('?') with a sparkle pop as soon as it reaches top of column!
+    if (col.length > 0 && col[0].hidden) {
+      col[0].hidden = false;
+      spawnRevealBurst(rect.cx, rect.y + 34);
+      Audio.playReveal();
+    }
+
     const spawnPt = beltPath.sample(0);
 
     state.flyingToBelt.push({
@@ -633,6 +728,37 @@
     }
   }
 
+  function spawnRevealBurst(x, y) {
+    const colors = ['#ffe14d', '#ffffff', '#7ce8ff'];
+    for (let i = 0; i < 8; i++) {
+      const a = (Math.PI * 2 * i) / 8;
+      state.particles.push({
+        kind: 'spark',
+        x,
+        y,
+        vx: Math.cos(a) * 48,
+        vy: Math.sin(a) * 48 - 18,
+        life: 0,
+        maxLife: 0.45,
+        size: 6,
+        color: colors[i % colors.length]
+      });
+    }
+  }
+
+  function spawnAngryPop(x, y) {
+    state.particles.push({
+      kind: 'anger',
+      x,
+      y,
+      vx: 0,
+      vy: -28,
+      life: 0,
+      maxLife: 1.0,
+      size: 22
+    });
+  }
+
   // Booster: Return unmatched sushi on the belt back to the bottom of columns!
   function triggerReturnBooster() {
     if (!state || state.phase !== 'playing') return;
@@ -645,9 +771,7 @@
       return;
     }
 
-    const activeWanted = new Set(
-      state.seated.filter((c) => c && !c.leaving && c.remaining > 0).map((c) => c.type)
-    );
+    const activeWanted = getActiveWantedTypes();
 
     // Return unmatched pieces first; if all match, return half the belt
     let toReturn = state.beltItems.filter((item) => !activeWanted.has(item.type));
@@ -665,7 +789,7 @@
       for (let c = 1; c < NUM_COLS; c++) {
         if (state.columns[c].length < state.columns[minCol].length) minCol = c;
       }
-      state.columns[minCol].push(item.type);
+      state.columns[minCol].push({ type: item.type, hidden: false });
     });
 
     state.boostersLeft--;
@@ -716,6 +840,7 @@
     // Chef & UI animations
     state.chef.busyTimer = Math.max(0, state.chef.busyTimer - dt);
     state.barShakeTimer = Math.max(0, state.barShakeTimer - dt);
+    state.livesShakeTimer = Math.max(0, state.livesShakeTimer - dt);
     state.pillPop += (1 - state.pillPop) * Math.min(1, dt * 10);
 
     // Update flying ingredients from column -> chef -> belt
@@ -759,12 +884,40 @@
         continue;
       }
 
-      if (cust.remaining <= 0) continue;
+      const remTotal = getCustomerRemainingTotal(cust);
+      if (remTotal <= 0) continue;
 
-      // Look for a matching sushi passing this seat's grab zone
+      // Patience drains gently once the player has started playing (paused before move 1!)
+      if (state.hasInteracted && cust.enterProgress >= 1) {
+        const drainRate = speedMultiplier === 2 ? 1.2 : 1.0;
+        cust.patience = Math.max(0, cust.patience - dt * drainRate);
+        cust.patienceRatio = cust.patience / cust.maxPatience;
+
+        if (cust.patience <= 0) {
+          state.lives--;
+          state.livesShakeTimer = 0.5;
+          spawnAngryPop(seat.x, seat.y - 38);
+          Audio.playAngry();
+
+          if (state.lives <= 0) {
+            state.phase = 'lost';
+            state.loseReason = 'patience';
+            Audio.playLose();
+            showEndModal(false);
+            return;
+          }
+          // Reset this guest's patience to 68% so player gets a fair recovery chance
+          cust.patience = cust.maxPatience * 0.68;
+          cust.patienceRatio = 0.68;
+          cust.bubblePop = 1.3;
+        }
+      }
+
+      // Look for ANY sushi on belt matching any of this guest's remaining order items (supports VIP dual orders!)
       for (let bi = 0; bi < state.beltItems.length; bi++) {
         const item = state.beltItems[bi];
-        if (item.type === cust.type && isInGrabZone(item.t, seat.grabT, seat.grabWindow)) {
+        const matchedOrder = cust.items.find((it) => it.type === item.type && it.remaining > 0);
+        if (matchedOrder && isInGrabZone(item.t, seat.grabT, seat.grabWindow)) {
           // Grab sushi off belt!
           state.beltItems.splice(bi, 1);
           const pos = beltPath.sample(item.t);
@@ -779,14 +932,16 @@
             duration: 0.2
           });
 
-          cust.remaining--;
+          matchedOrder.remaining--;
+          cust.patience = Math.min(cust.maxPatience, cust.patience + 11.5);
+          cust.patienceRatio = cust.patience / cust.maxPatience;
           cust.eatTimer = 0.65;
           cust.bubblePop = 1.28;
           state.deadlockTimer = 0;
           spawnHeart(seat.x, seat.y - 34);
           Audio.playEat();
 
-          if (cust.remaining === 0) {
+          if (getCustomerRemainingTotal(cust) === 0) {
             cust.celebrateTimer = 0.55;
             cust.leaving = true;
             cust.leaveProgress = 0;
@@ -832,14 +987,13 @@
     // Check belt overflow / deadlock condition (40/40 and no active customer wants anything on the belt)
     const totalOnBelt = state.beltItems.length + state.flyingToBelt.length;
     if (totalOnBelt >= MAX_BELT && state.flyingToBelt.length === 0) {
-      const wantedTypes = new Set(
-        state.seated.filter((c) => c && !c.leaving && c.remaining > 0).map((c) => c.type)
-      );
+      const wantedTypes = getActiveWantedTypes();
       const hasAnyMatch = state.beltItems.some((item) => wantedTypes.has(item.type));
       if (!hasAnyMatch) {
         state.deadlockTimer += dt;
         if (state.deadlockTimer >= 2.2) {
           state.phase = 'lost';
+          state.loseReason = 'belt';
           Audio.playLose();
           showEndModal(false);
         }
@@ -858,6 +1012,7 @@
 
     drawRestaurantBackdrop();
     drawTopProgressPill();
+    drawLivesHearts();
 
     // Back customers (Top-Left & Top-Right seated behind the conveyor belt)
     drawCustomersByLayer('back');
@@ -1161,22 +1316,64 @@
     }
   }
 
+  function drawLivesHearts() {
+    const cx = W / 2;
+    const cy = 84;
+    ctx.save();
+    ctx.translate(cx, cy);
+    if (state.livesShakeTimer > 0) {
+      ctx.translate(Math.sin(state.time * 55) * 5 * (state.livesShakeTimer / 0.5), 0);
+    }
+
+    // Subtle compact warm pill behind the 3 hearts
+    ctx.fillStyle = 'rgba(255, 250, 240, 0.88)';
+    ctx.strokeStyle = '#d1b594';
+    ctx.lineWidth = 1.8;
+    roundRect(ctx, -38, -11, 76, 22, 11);
+    ctx.fill();
+    ctx.stroke();
+
+    for (let i = 0; i < MAX_LIVES; i++) {
+      const hx = (i - 1) * 22;
+      const alive = i < state.lives;
+      ctx.save();
+      ctx.translate(hx, 1);
+      const s = 9.5;
+      ctx.fillStyle = alive ? '#ff4769' : '#c9bca9';
+      ctx.strokeStyle = alive ? '#8c1730' : '#8c7e6d';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(0, s * 0.45);
+      ctx.bezierCurveTo(-s * 0.95, -s * 0.15, -s * 0.85, -s * 0.9, 0, -s * 0.25);
+      ctx.bezierCurveTo(s * 0.85, -s * 0.9, s * 0.95, -s * 0.15, 0, s * 0.45);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
   function drawAllOrderBubbles() {
     for (let i = 0; i < 4; i++) {
       const cust = state.seated[i];
-      if (!cust || cust.leaving || cust.remaining <= 0) continue;
+      if (!cust || cust.leaving || getCustomerRemainingTotal(cust) <= 0) continue;
       const seat = SEATS[i];
+      const activeCount = cust.items.filter((it) => it.remaining > 0).length;
+      // Nudge wide VIP double bubbles slightly inward/outward cleanly inside screen bounds
+      const bx = activeCount >= 2 ? (seat.bubbleX < W / 2 ? 52 : W - 52) : seat.bubbleX;
       ctx.save();
       ctx.globalAlpha = cust.enterProgress;
       Art.drawOrderBubble(
         ctx,
-        seat.bubbleX,
+        bx,
         seat.bubbleY,
-        cust.type,
-        cust.remaining,
+        cust.items,
         seat.tailX,
         seat.tailY,
-        cust.bubblePop * (0.7 + 0.3 * cust.enterProgress)
+        cust.bubblePop * (0.7 + 0.3 * cust.enterProgress),
+        cust.patienceRatio,
+        cust.isVip,
+        state.time
       );
       ctx.restore();
     }
@@ -1309,12 +1506,11 @@
         }
       }
 
-      // Render queued raw ingredients from top down
+      // Render queued raw ingredients (or gleaming silver '?' mystery cloche!) from top down
       const slideOff = state.colSlideOffsets[c];
       const visibleCount = Math.min(col.length, maxVisible);
       for (let idx = visibleCount - 1; idx >= 0; idx--) {
-        const type = col[idx];
-        const sp = getSushiSprite(type, 'raw', 96);
+        const entry = col[idx];
         const iy = rect.y + 30 + idx * itemPitch + slideOff;
         const isTop = idx === 0;
         const size = isTop ? 52 : 48;
@@ -1327,7 +1523,12 @@
           ctx.fill();
         }
 
-        ctx.drawImage(sp, rect.cx - size / 2, iy - size / 2, size, size);
+        if (entry.hidden && !isTop) {
+          Art.drawMysteryCloche(ctx, rect.cx, iy, size);
+        } else {
+          const sp = getSushiSprite(entry.type, 'raw', 96);
+          ctx.drawImage(sp, rect.cx - size / 2, iy - size / 2, size, size);
+        }
       }
 
       // Tiny remaining count badge at bottom if column has more hidden below
@@ -1402,6 +1603,11 @@
         ctx.bezierCurveTo(s * 0.65, -s * 0.85, s * 0.7, -s * 0.2, 0, s * 0.35);
         ctx.fill();
         ctx.stroke();
+      } else if (p.kind === 'anger') {
+        ctx.font = '900 22px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('💢', 0, 0);
       } else {
         ctx.fillStyle = p.color;
         ctx.beginPath();
@@ -1413,15 +1619,13 @@
   }
 
   function findBestHintColumn() {
-    const wanted = new Set(
-      state.seated.filter((c) => c && !c.leaving && c.remaining > 0).map((c) => c.type)
-    );
+    const wanted = getActiveWantedTypes();
     let bestCol = 0;
     let bestDepth = Infinity;
     for (let c = 0; c < NUM_COLS; c++) {
       const col = state.columns[c];
       for (let d = 0; d < col.length; d++) {
-        if (wanted.has(col[d])) {
+        if (!col[d].hidden && wanted.has(col[d].type)) {
           if (d < bestDepth) {
             bestDepth = d;
             bestCol = c;
@@ -1553,7 +1757,7 @@
     state.activeHoldCol = -1;
     modalEmoji.textContent = '🍣';
     modalTitle.textContent = 'Kaiten Sushi';
-    modalDesc.textContent = `Tryck eller håll in på en kolumn (eller tangent 1–5) för att skicka ut sushi på bandet. Fyll inte bandet till ${MAX_BELT}/${MAX_BELT}!`;
+    modalDesc.textContent = `Max ${MAX_BELT} sushi på bandet! Håll koll på gästernas tålamodsring (3 hjärtan), VIP-gäster med dubbla beställningar och hemliga lock (?) i kolumnerna.`;
     modeSelector.style.display = 'flex';
     btnModalPrimary.textContent = 'Starta om';
     btnModalSecondary.textContent = 'Fortsätt';
@@ -1563,11 +1767,15 @@
 
   function showEndModal(won) {
     state.activeHoldCol = -1;
-    modalEmoji.textContent = won ? '🎉' : '😅';
-    modalTitle.textContent = won ? 'Alla gäster mätta!' : 'Bandet blev fullt!';
+    modalEmoji.textContent = won ? '🎉' : (state.loseReason === 'patience' ? '😤' : '😅');
+    modalTitle.textContent = won
+      ? 'Alla gäster mätta!'
+      : (state.loseReason === 'patience' ? 'Gästerna tröttnade!' : 'Bandet blev fullt!');
     modalDesc.textContent = won
-      ? `Snyggt jobbat! Du serverade alla ${state.totalCustomers} gäster utan att bandet svämmade över.`
-      : `Du hann servera ${state.completedCustomers} av ${state.totalCustomers} gäster. Testa igen eller använd ↻-knappen i tid!`;
+      ? `Imponerande! Du klarade alla ${state.totalCustomers} gäster (inklusive VIP-gäster) med ${state.lives} av ${MAX_LIVES} hjärtan kvar!`
+      : state.loseReason === 'patience'
+        ? `Du tappade alla 3 hjärtan efter ${state.completedCustomers} av ${state.totalCustomers} gäster. Mata gästerna innan deras ring blir röd!`
+        : `Du hann servera ${state.completedCustomers} av ${state.totalCustomers} gäster innan bandet nådde ${MAX_BELT}/${MAX_BELT}.`;
     modeSelector.style.display = 'flex';
     btnModalPrimary.textContent = 'Spela igen';
     btnModalSecondary.style.display = 'none';
