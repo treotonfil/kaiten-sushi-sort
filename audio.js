@@ -83,6 +83,17 @@
     playTone(480, 0.24, 'triangle', 0.11, 1180, 0.08);
   }
 
+  // Mystery cloche reveal pop
+  function playReveal() {
+    playTone(620, 0.08, 'sine', 0.09, 980);
+  }
+
+  // Angry customer / heart lost alert
+  function playAngry() {
+    playTone(230, 0.16, 'sawtooth', 0.12, 160, 0);
+    playTone(185, 0.22, 'sawtooth', 0.12, 125, 0.14);
+  }
+
   // Victory jingle
   function playWin() {
     const notes = [523.25, 659.25, 783.99, 1046.5, 783.99, 1046.5];
@@ -114,6 +125,8 @@
     playOrderComplete,
     playBlocked,
     playBooster,
+    playReveal,
+    playAngry,
     playWin,
     playLose,
     setMuted,
