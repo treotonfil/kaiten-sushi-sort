@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kaiten-sushi-sort-v4';
+const CACHE_NAME = 'kaiten-sushi-sort-v5';
 const ASSETS = [
   './',
   './index.html',
