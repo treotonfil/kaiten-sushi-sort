@@ -20,16 +20,21 @@ workflows:
         script: |
           npm install
           npm run build:web
-      - name: Generate native iOS project with Capacitor (iOS 15.0+ deployment target)
+      - name: Generate native iOS project with Capacitor 8.5+ (UIScene + iOS 15.0+)
         script: |
-          if [ ! -d "ios" ]; then
-            npx cap add ios
-          fi
+          rm -rf ios
+          npx cap add ios
           npx cap sync ios
-          sed -i '' "s/platform :ios, '1[0-4]\.[0-9]'/platform :ios, '15.0'/g" ios/App/Podfile
-          sed -i '' 's/IPHONEOS_DEPLOYMENT_TARGET = 1[0-4]\.[0-9];/IPHONEOS_DEPLOYMENT_TARGET = 15.0;/g' ios/App/App.xcodeproj/project.pbxproj
-          cd ios/App && pod install
-          sed -i '' 's/IPHONEOS_DEPLOYMENT_TARGET = 1[0-4]\.[0-9];/IPHONEOS_DEPLOYMENT_TARGET = 15.0;/g' Pods/Pods.xcodeproj/project.pbxproj
+          sed -i '' 's/IPHONEOS_DEPLOYMENT_TARGET = 1[0-4]\.[0-9];/IPHONEOS_DEPLOYMENT_TARGET = 15.0;/g' ios/App/App.xcodeproj/project.pbxproj || true
+          if [ -f "ios/App/Podfile" ]; then
+            sed -i '' "s/platform :ios, '1[0-4]\.[0-9]'/platform :ios, '15.0'/g" ios/App/Podfile
+            cd ios/App && pod install
+            sed -i '' 's/IPHONEOS_DEPLOYMENT_TARGET = 1[0-4]\.[0-9];/IPHONEOS_DEPLOYMENT_TARGET = 15.0;/g' Pods/Pods.xcodeproj/project.pbxproj || true
+            cd "$CM_BUILD_DIR"
+          fi
+          echo "=== Verify UIScene manifest in Info.plist ==="
+          /usr/libexec/PlistBuddy -c "Print :UIApplicationSceneManifest" ios/App/App/Info.plist || echo "WARNING: No UIApplicationSceneManifest found!"
+          ls -la ios/App/App/
       - name: Install opaque 1024x1024 App Icon & configure Portrait-only Info.plist
         script: |
           ICON_DIR="ios/App/App/Assets.xcassets/AppIcon.appiconset"
