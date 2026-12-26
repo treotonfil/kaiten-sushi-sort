@@ -217,6 +217,20 @@ html, body {
   margin-bottom: 16px;
 }
 
+.stats-bar {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 8px 10px;
+  margin-bottom: 14px;
+  border-radius: 12px;
+  background: rgba(212, 166, 118, 0.22);
+  border: 1.5px solid #e0bf95;
+  color: #5c361a;
+  font-size: 12px;
+  font-weight: 700;
+}
+
 .mode-selector {
   display: flex;
   gap: 6px;
