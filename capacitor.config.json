@@ -1,0 +1,18 @@
+{
+  "appId": "com.treotonfil.kaitensushisort",
+  "appName": "Kaiten Sushi Sort",
+  "webDir": "www",
+  "bundledWebRuntime": false,
+  "ios": {
+    "contentInset": "never",
+    "backgroundColor": "#fff7e8",
+    "preferredContentMode": "mobile",
+    "scrollEnabled": false
+  },
+  "plugins": {
+    "StatusBar": {
+      "style": "DARK",
+      "backgroundColor": "#fff7e8"
+    }
+  }
+}
