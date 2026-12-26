@@ -10,7 +10,8 @@ workflows:
         distribution_type: app_store
         bundle_identifier: com.treotonfil.kaitensushisort
       vars:
-        APP_ID: com.treotonfil.kaitensushisort
+        BUNDLE_ID: com.treotonfil.kaitensushisort
+        APP_STORE_APP_ID: 6852270822
         XCODE_WORKSPACE: "ios/App/App.xcworkspace"
         XCODE_SCHEME: "App"
       node: 22
@@ -58,7 +59,7 @@ workflows:
         script: |
           xcode-project use-profiles
           cd ios/App
-          LATEST_BUILD=$(app-store-connect get-latest-testflight-build-number "$APP_ID" || echo 0)
+          LATEST_BUILD=$(app-store-connect get-latest-testflight-build-number "$APP_STORE_APP_ID" || echo 0)
           agvtool new-version -all $(($LATEST_BUILD + 1))
       - name: Build signed IPA for App Store
         script: |
