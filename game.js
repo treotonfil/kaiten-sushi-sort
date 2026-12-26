@@ -2,7 +2,24 @@
 (function () {
   const Art = window.SushiArt;
   const Audio = window.SushiAudio;
+  const Haptics = window.SushiHaptics || { light(){}, medium(){}, heavy(){}, success(){}, warning(){}, error(){} };
   const { SUSHI_TYPES, CUSTOMER_STYLES, roundRect, getSushiSprite } = Art;
+
+  // Persistent local statistics (stored safely on-device via localStorage)
+  const STATS_KEY = 'kaiten_sushi_sort_stats_v1';
+  function loadStats() {
+    try {
+      const raw = localStorage.getItem(STATS_KEY);
+      if (raw) return JSON.parse(raw);
+    } catch (_) {}
+    return { wins: 0, streak: 0, bestServed: 0, bestTotal: 52 };
+  }
+  function saveStats(stats) {
+    try {
+      localStorage.setItem(STATS_KEY, JSON.stringify(stats));
+    } catch (_) {}
+  }
+  const playerStats = loadStats();
 
   // Logical portrait coordinate space (matching modern iPhone aspect ratio in video)
   const W = 430;
@@ -161,6 +178,17 @@
   const modeSelector = document.getElementById('mode-selector');
   const btnModalPrimary = document.getElementById('btn-modal-primary');
   const btnModalSecondary = document.getElementById('btn-modal-secondary');
+
+  const statWinsEl = document.getElementById('stat-wins');
+  const statStreakEl = document.getElementById('stat-streak');
+  const statBestEl = document.getElementById('stat-best');
+
+  function refreshStatsUI() {
+    if (statWinsEl) statWinsEl.textContent = String(playerStats.wins);
+    if (statStreakEl) statStreakEl.textContent = String(playerStats.streak);
+    if (statBestEl) statBestEl.textContent = `${playerStats.bestServed}/${playerStats.bestTotal}`;
+  }
+  refreshStatsUI();
 
   // High-DPI canvas sizing
   function resizeCanvas() {
@@ -650,6 +678,7 @@
       col[0].hidden = false;
       spawnRevealBurst(rect.cx, rect.y + 34);
       Audio.playReveal();
+      Haptics.medium();
     }
 
     const spawnPt = beltPath.sample(0);
@@ -668,6 +697,7 @@
     });
 
     Audio.playDispense();
+    Haptics.light();
     return true;
   }
 
@@ -796,6 +826,7 @@
     state.deadlockTimer = 0;
     updateBoosterUI();
     Audio.playBooster();
+    Haptics.medium();
   }
 
   // Check if a belt item at `item.t` is inside a seat's grab zone
@@ -898,6 +929,7 @@
           state.livesShakeTimer = 0.5;
           spawnAngryPop(seat.x, seat.y - 38);
           Audio.playAngry();
+          Haptics.warning();
 
           if (state.lives <= 0) {
             state.phase = 'lost';
@@ -949,6 +981,13 @@
             state.pillPop = 1.25;
             spawnCelebrationBurst(seat.x, seat.y - 12);
             Audio.playOrderComplete();
+            Haptics.success();
+
+            if (state.completedCustomers > playerStats.bestServed) {
+              playerStats.bestServed = state.completedCustomers;
+              playerStats.bestTotal = state.totalCustomers;
+              saveStats(playerStats);
+            }
 
             if (state.completedCustomers >= state.totalCustomers) {
               setTimeout(() => {
@@ -1755,6 +1794,7 @@
     if (!state) return;
     state.phase = 'paused';
     state.activeHoldCol = -1;
+    refreshStatsUI();
     modalEmoji.textContent = '🍣';
     modalTitle.textContent = 'Kaiten Sushi';
     modalDesc.textContent = `Max ${MAX_BELT} sushi på bandet! Håll koll på gästernas tålamodsring (3 hjärtan), VIP-gäster med dubbla beställningar och hemliga lock (?) i kolumnerna.`;
@@ -1767,6 +1807,24 @@
 
   function showEndModal(won) {
     state.activeHoldCol = -1;
+    if (won) {
+      playerStats.wins++;
+      playerStats.streak++;
+      if (state.completedCustomers >= playerStats.bestServed) {
+        playerStats.bestServed = state.completedCustomers;
+        playerStats.bestTotal = state.totalCustomers;
+      }
+      Haptics.success();
+    } else {
+      playerStats.streak = 0;
+      if (state.completedCustomers > playerStats.bestServed) {
+        playerStats.bestServed = state.completedCustomers;
+        playerStats.bestTotal = state.totalCustomers;
+      }
+      Haptics.error();
+    }
+    saveStats(playerStats);
+    refreshStatsUI();
     modalEmoji.textContent = won ? '🎉' : (state.loseReason === 'patience' ? '😤' : '😅');
     modalTitle.textContent = won
       ? 'Alla gäster mätta!'
