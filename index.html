@@ -44,6 +44,12 @@
           <h2 id="modal-title">Kaiten Sushi</h2>
           <p id="modal-desc">Tryck eller håll in en kolumn för att skicka ut sushi på bandet till gästerna!</p>
 
+          <div id="stats-bar" class="stats-bar">
+            <span>🏆 Vinster: <strong id="stat-wins">0</strong></span>
+            <span>🔥 Svit: <strong id="stat-streak">0</strong></span>
+            <span>⭐ Bäst: <strong id="stat-best">0/52</strong></span>
+          </div>
+
           <div id="mode-selector" class="mode-selector">
             <button class="mode-opt" data-customers="12">Snabb (12)</button>
             <button class="mode-opt" data-customers="26">Normal (26)</button>
@@ -60,6 +66,7 @@
   </div>
 
   <script src="audio.js"></script>
+  <script src="haptics.js"></script>
   <script src="art.js"></script>
   <script src="game.js"></script>
   <script>
