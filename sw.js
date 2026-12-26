@@ -1,10 +1,11 @@
-const CACHE_NAME = 'kaiten-sushi-sort-v5';
+const CACHE_NAME = 'kaiten-sushi-sort-v6';
 const ASSETS = [
   './',
   './index.html',
   './style.css',
   './art.js',
   './audio.js',
+  './haptics.js',
   './game.js',
   './manifest.json',
   './apple-touch-icon.png',
@@ -26,8 +27,6 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// Network-first so iPhone PWA gets new updates immediately when online,
-// and falls back seamlessly to cache when offline!
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   event.respondWith(
