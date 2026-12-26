@@ -20,12 +20,16 @@ workflows:
         script: |
           npm install
           npm run build:web
-      - name: Generate native iOS project with Capacitor
+      - name: Generate native iOS project with Capacitor (iOS 15.0+ deployment target)
         script: |
           if [ ! -d "ios" ]; then
             npx cap add ios
           fi
           npx cap sync ios
+          sed -i '' "s/platform :ios, '1[0-4]\.[0-9]'/platform :ios, '15.0'/g" ios/App/Podfile
+          sed -i '' 's/IPHONEOS_DEPLOYMENT_TARGET = 1[0-4]\.[0-9];/IPHONEOS_DEPLOYMENT_TARGET = 15.0;/g' ios/App/App.xcodeproj/project.pbxproj
+          cd ios/App && pod install
+          sed -i '' 's/IPHONEOS_DEPLOYMENT_TARGET = 1[0-4]\.[0-9];/IPHONEOS_DEPLOYMENT_TARGET = 15.0;/g' Pods/Pods.xcodeproj/project.pbxproj
       - name: Install opaque 1024x1024 App Icon & configure Portrait-only Info.plist
         script: |
           ICON_DIR="ios/App/App/Assets.xcassets/AppIcon.appiconset"
@@ -75,11 +79,13 @@ workflows:
           if [ -d "$XCODE_WORKSPACE" ]; then
             xcode-project build-ipa \
               --workspace "$XCODE_WORKSPACE" \
-              --scheme "$XCODE_SCHEME"
+              --scheme "$XCODE_SCHEME" \
+              --archive-xcargs="IPHONEOS_DEPLOYMENT_TARGET=15.0"
           else
             xcode-project build-ipa \
               --project "$XCODE_PROJECT" \
-              --scheme "$XCODE_SCHEME"
+              --scheme "$XCODE_SCHEME" \
+              --archive-xcargs="IPHONEOS_DEPLOYMENT_TARGET=15.0"
           fi
     artifacts:
       - build/ios/ipa/*.ipa
